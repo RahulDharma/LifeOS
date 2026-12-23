@@ -4,9 +4,15 @@ import type {
   AIProviderInfo,
   AuthMeResponse,
   Business,
+  CalendarEventDetailResponse,
+  CalendarEventListResponse,
   ConversationDetailResponse,
   ConversationSummary,
   DashboardOverviewResponse,
+  GmailMessageDetailResponse,
+  GmailMessageListResponse,
+  GoogleConnectionStatusResponse,
+  GoogleConnectResponse,
   HealthResponse,
   OrchestratorRunResponse,
   TaskItem,
@@ -288,4 +294,117 @@ export function runOrchestrator(
       model: payload.model ?? null,
     }),
   })
+}
+
+// Phase 6: Google OAuth & Gmail API
+
+export function getGoogleStatus(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/status${query}`)
+}
+
+export function connectGoogleGmail(businessId?: string | null): Promise<GoogleConnectResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/connect${query}`)
+}
+
+export function disconnectGoogleGmail(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/disconnect${query}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listGmailMessages(
+  params: {
+    max_results?: number
+    page_token?: string | null
+    q?: string
+    unread_only?: boolean
+  },
+  businessId?: string | null,
+): Promise<GmailMessageListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (params.max_results) sp.set('max_results', String(params.max_results))
+  if (params.page_token) sp.set('page_token', params.page_token)
+  if (params.q) sp.set('q', params.q)
+  if (params.unread_only) sp.set('unread_only', 'true')
+  const qs = sp.toString()
+  return fetchJson<GmailMessageListResponse>(`/integrations/gmail/messages${qs ? `?${qs}` : ''}`)
+}
+
+export function getGmailMessageDetail(
+  messageId: string,
+  businessId?: string | null,
+): Promise<GmailMessageDetailResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailMessageDetailResponse>(
+    `/integrations/gmail/messages/${encodeURIComponent(messageId)}${query}`,
+  )
+}
+
+// Phase 6 Step 2: Google Calendar API
+
+export function getGoogleCalendarStatus(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/calendar/status${query}`)
+}
+
+export function connectGoogleCalendar(
+  businessId?: string | null,
+): Promise<GoogleConnectResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/calendar/connect${query}`)
+}
+
+export function disconnectGoogleCalendar(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(
+    `/integrations/google/calendar/disconnect${query}`,
+    {
+      method: 'DELETE',
+    },
+  )
+}
+
+export function listGoogleCalendarEvents(
+  params: {
+    today_only?: boolean
+    time_min?: string
+    time_max?: string
+    max_results?: number
+    page_token?: string | null
+  },
+  businessId?: string | null,
+): Promise<CalendarEventListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (params.today_only) sp.set('today_only', 'true')
+  if (params.time_min) sp.set('time_min', params.time_min)
+  if (params.time_max) sp.set('time_max', params.time_max)
+  if (params.max_results) sp.set('max_results', String(params.max_results))
+  if (params.page_token) sp.set('page_token', params.page_token)
+  const qs = sp.toString()
+  return fetchJson<CalendarEventListResponse>(
+    `/integrations/google/calendar/events${qs ? `?${qs}` : ''}`,
+  )
+}
+
+export function getGoogleCalendarEventDetail(
+  eventId: string,
+  businessId?: string | null,
+): Promise<CalendarEventDetailResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarEventDetailResponse>(
+    `/integrations/google/calendar/events/${encodeURIComponent(eventId)}${query}`,
+  )
 }

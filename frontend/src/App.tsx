@@ -16,11 +16,13 @@ import {
   getAIProviders,
   getConversationDetail,
   getDashboardOverview,
+  getGoogleCalendarStatus,
   getHealth,
   getMe,
   getStoredBusinessId,
   getStoredTokens,
   listConversations,
+  listGoogleCalendarEvents,
   runOrchestrator,
   setSessionExpiredHandler,
   setStoredBusinessId,
@@ -67,6 +69,7 @@ export default function App() {
   const [businesses, setBusinesses] = useState<Business[]>([])
   const [activeBusinessId, setActiveBusinessId] = useState<string | null>(getStoredBusinessId())
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null)
   const [authScreen, setAuthScreen] = useState<'login' | 'register' | null>(null)
 
   const [activeSection, setActiveSection] = useState<NavSectionId>('overview')
@@ -99,6 +102,35 @@ export default function App() {
     setActiveConversationId(null)
     setMessages([])
     setSessionNotice(notice ?? null)
+  }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const gmailParam = params.get('gmail')
+    const calendarParam = params.get('calendar')
+    if (gmailParam === 'connected') {
+      const email = params.get('email')
+      setOauthNotice(email ? `Gmail connected: ${email}` : 'Gmail connected successfully.')
+      setActiveSection('inbox')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (gmailParam === 'error') {
+      const reason = params.get('reason') || 'authorization_failed'
+      setOauthNotice(`Gmail connection failed (${reason}).`)
+      setActiveSection('integrations')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (calendarParam === 'connected') {
+      const email = params.get('email')
+      setOauthNotice(
+        email ? `Google Calendar connected: ${email}` : 'Google Calendar connected successfully.',
+      )
+      setActiveSection('calendar')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (calendarParam === 'error') {
+      const reason = params.get('reason') || 'authorization_failed'
+      setOauthNotice(`Google Calendar connection failed (${reason}).`)
+      setActiveSection('integrations')
+      window.history.replaceState({}, '', window.location.pathname)
+    }
   }, [])
 
   useEffect(() => {
@@ -136,20 +168,45 @@ export default function App() {
     setLoading(true)
     setError(null)
     try {
-      const [healthRes, overviewRes, providersRes, modelsRes, convsRes] = await Promise.all([
-        getHealth().catch(() => null),
-        getDashboardOverview(activeBusinessId),
-        getAIProviders().catch(() => []),
-        getAIModels().catch(() => []),
-        listConversations(activeBusinessId).catch(() => []),
-      ])
+      const [healthRes, overviewRes, providersRes, modelsRes, convsRes, calStatus] =
+        await Promise.all([
+          getHealth().catch(() => null),
+          getDashboardOverview(activeBusinessId),
+          getAIProviders().catch(() => []),
+          getAIModels().catch(() => []),
+          listConversations(activeBusinessId).catch(() => []),
+          getGoogleCalendarStatus(activeBusinessId).catch(() => null),
+        ])
       if (healthRes) {
         setHealth(healthRes)
         setHealthError(false)
       } else {
         setHealthError(true)
       }
-      setOverview(overviewRes)
+      let mergedOverview = overviewRes
+      if (calStatus?.connected) {
+        const calEvents = await listGoogleCalendarEvents(
+          { today_only: true, max_results: 8 },
+          activeBusinessId,
+        ).catch(() => null)
+        if (calEvents && calEvents.events.length > 0) {
+          mergedOverview = {
+            ...overviewRes,
+            meetings: calEvents.events.map((ev) => ({
+              id: ev.id,
+              title: ev.title,
+              time_range: ev.all_day
+                ? 'All day'
+                : `${new Date(ev.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – ${new Date(ev.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+              participants: ev.attendees.map((a) => a.display_name || a.email),
+              location: ev.location || 'Google Calendar',
+              status: ev.has_conflict ? 'conflict' : 'confirmed',
+              brief: ev.has_conflict ? 'Overlapping Google Calendar event detected' : 'Synced from Google Calendar',
+            })),
+          }
+        }
+      }
+      setOverview(mergedOverview)
       setProviders(providersRes)
       setModels(modelsRes)
       setConversations(convsRes)
@@ -362,6 +419,11 @@ export default function App() {
     void handleSendMessage(prompt)
   }
 
+  function handleSummarizeFromInbox(prompt: string): Promise<void> {
+    setActiveSection('assistant')
+    return handleSendMessage(prompt)
+  }
+
   if (authChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center text-xs text-outline">
@@ -532,6 +594,8 @@ export default function App() {
               section={activeSection}
               overview={overview}
               health={health}
+              businessId={activeBusinessId}
+              oauthNotice={oauthNotice}
               messages={messages}
               sending={sending}
               providers={providers}
@@ -542,7 +606,7 @@ export default function App() {
               activeConversationId={activeConversationId}
               onSelectProvider={handleSelectProvider}
               onSelectModel={setActiveModel}
-              onSendMessage={handleSendMessage}
+              onSendMessage={handleSummarizeFromInbox}
               onNewConversation={handleNewConversation}
               onSelectConversation={handleSelectConversation}
               onDeleteConversation={handleDeleteConversation}

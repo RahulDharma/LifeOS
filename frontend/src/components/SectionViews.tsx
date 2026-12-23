@@ -19,6 +19,8 @@ import type {
   NavSectionId,
 } from '../types/lifeos'
 import { AssistantPanel } from './AssistantPanel'
+import { CalendarSection } from './CalendarSection'
+import { GmailSection } from './GmailSection'
 import {
   BusinessPulsePanel,
   EmailsPanel,
@@ -32,6 +34,8 @@ interface SectionViewsProps {
   section: Exclude<NavSectionId, 'overview'>
   overview: DashboardOverviewResponse
   health: HealthResponse | null
+  businessId: string | null
+  oauthNotice?: string | null
   messages: ChatMessage[]
   sending: boolean
   providers: AIProviderInfo[]
@@ -54,6 +58,8 @@ export function SectionViews({
   section,
   overview,
   health,
+  businessId,
+  oauthNotice,
   messages,
   sending,
   providers,
@@ -104,8 +110,14 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Executive Inbox"
-            subtitle="Urgency classification and reply drafting · Live Gmail API sync in Phase 6"
+            subtitle="Read-only Gmail integration & AI triage powered by the Communication Agent"
             badge="Communication Agent"
+          />
+          <GmailSection
+            businessId={businessId}
+            showInbox
+            oauthNotice={oauthNotice}
+            onSummarizePrompt={onSendMessage}
           />
           <EmailsPanel emails={overview.important_emails} />
         </div>
@@ -116,8 +128,14 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Calendar & Availability"
-            subtitle="Conflict detection and approval-gated scheduling · Google Calendar sync in Phase 6"
+            subtitle="Live Google Calendar read-only sync, conflict detection, and approval-gated scheduling"
             badge="Calendar Agent"
+          />
+          <CalendarSection
+            businessId={businessId}
+            showEvents
+            oauthNotice={oauthNotice}
+            onAnalyzePrompt={onSendMessage}
           />
           <div className="grid gap-4 lg:grid-cols-2">
             <MeetingsPanel meetings={overview.meetings} />
@@ -231,8 +249,20 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Connected Integrations"
-            subtitle="OAuth tokens and API keys are encrypted and isolated per workspace"
+            subtitle="OAuth tokens and API keys are encrypted at rest and isolated per workspace"
             badge="Integrations"
+          />
+          <GmailSection
+            businessId={businessId}
+            showInbox={false}
+            oauthNotice={oauthNotice}
+            onSummarizePrompt={onSendMessage}
+          />
+          <CalendarSection
+            businessId={businessId}
+            showEvents={false}
+            oauthNotice={oauthNotice}
+            onAnalyzePrompt={onSendMessage}
           />
           <div className="grid gap-4 md:grid-cols-3">
             {[
@@ -251,9 +281,9 @@ export function SectionViews({
                   : 'Key missing in .env',
               },
               {
-                name: 'Gmail & Google Calendar',
-                desc: 'Email triage & scheduling',
-                status: 'Planned (Phase 6)',
+                name: 'Google Calendar',
+                desc: 'Read-only availability & conflict sync',
+                status: 'Managed via OAuth above',
               },
             ].map((item) => (
               <div

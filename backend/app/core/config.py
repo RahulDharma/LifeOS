@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     ai_request_timeout_seconds: float = 45.0
     ai_max_retries: int = 2
 
+    # Phase 6: Google OAuth 2.0 (Gmail Integration)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/integrations/google/callback"
+    integrations_encryption_key: str = ""
+    frontend_base_url: str = "http://localhost:5173"
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @field_validator("cors_origins", mode="before")

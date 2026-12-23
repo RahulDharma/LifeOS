@@ -5,16 +5,16 @@ from app.agents.base.agent_result import AgentResult
 from app.agents.base.agent_schemas import AgentInput, AgentProposedAction
 from app.agents.base.base_agent import BaseAgent
 from app.agents.calendar_scheduler.prompts import CALENDAR_SYSTEM_PROMPT
-from app.agents.calendar_scheduler.service import analyze_calendar
+from app.agents.calendar_scheduler.service import analyze_calendar_for_agent
 
 
 class CalendarSchedulerAgent(BaseAgent):
     agent_id = "calendar_scheduler"
     name = "Calendar Scheduler"
-    description = "Analyzes LifeOS calendar events, detects conflicts, and proposes schedules."
+    description = "Reads connected Google Calendar or LifeOS events, detects conflicts, and proposes schedules."
     supported_intents = ["calendar_management"]
     capabilities = [
-        "Inspect upcoming LifeOS calendar events",
+        "Retrieve today's and upcoming Google Calendar events (read-only)",
         "Detect overlapping meeting conflicts",
         "Suggest open time slots",
         "Propose approval-gated meeting bookings/reschedules",
@@ -23,8 +23,14 @@ class CalendarSchedulerAgent(BaseAgent):
     default_scope = "internal_read"
 
     async def execute(self, context: AgentContext, agent_input: AgentInput) -> AgentResult:
-        cal_data = analyze_calendar(context.db, business_id=context.business_id)
         lowered = agent_input.instruction.lower()
+        today_only = "today" in lowered
+        cal_data = await analyze_calendar_for_agent(
+            context.db,
+            user_id=context.user_id,
+            business_id=context.business_id,
+            today_only=today_only,
+        )
         wants_booking = any(
             kw in lowered for kw in ("book", "schedule", "reschedule", "cancel", "invite", "set up")
         )
@@ -37,10 +43,10 @@ class CalendarSchedulerAgent(BaseAgent):
         )
         summary = await self._call_llm(context, user_prompt=prompt)
         if summary is None:
+            source = "Google Calendar" if cal_data.get("google_calendar_connected") else "LifeOS calendar"
             summary = (
                 f"Found {cal_data['event_count']} upcoming event(s) and "
-                f"{cal_data['conflict_count']} scheduling conflict(s) in LifeOS calendar. "
-                "(Google Calendar external sync is scheduled for Phase 6.)"
+                f"{cal_data['conflict_count']} scheduling conflict(s) in {source}."
             )
 
         proposals: list[AgentProposedAction] = []

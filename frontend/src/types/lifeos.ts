@@ -306,6 +306,83 @@ export interface ConversationDetailResponse {
   messages: MessageRecordResponse[]
 }
 
+export interface GoogleConnectResponse {
+  authorization_url: string
+  state: string
+}
+
+export interface GoogleConnectionStatusResponse {
+  provider: string
+  connected: boolean
+  status: string
+  account_email?: string | null
+  scopes: string[]
+  expires_at?: string | null
+}
+
+export interface GmailMessageSummary {
+  id: string
+  thread_id: string
+  sender: string
+  recipient: string
+  subject: string
+  date: string
+  snippet: string
+  unread: boolean
+}
+
+export interface GmailMessageListResponse {
+  messages: GmailMessageSummary[]
+  next_page_token?: string | null
+  result_size_estimate: number
+}
+
+export interface GmailMessageDetailResponse extends GmailMessageSummary {
+  body_text: string
+  body_html?: string | null
+  labels: string[]
+}
+
+export interface CalendarAttendee {
+  email: string
+  display_name?: string | null
+  response_status?: string | null
+}
+
+export interface GoogleCalendarEventSummary {
+  id: string
+  title: string
+  start_time: string
+  end_time: string
+  time_zone?: string | null
+  all_day: boolean
+  location: string
+  status: string
+  attendees: CalendarAttendee[]
+  has_conflict: boolean
+}
+
+export interface CalendarConflictPair {
+  event_a_id: string
+  event_a_title: string
+  event_b_id: string
+  event_b_title: string
+}
+
+export interface CalendarEventListResponse {
+  events: GoogleCalendarEventSummary[]
+  conflicts: CalendarConflictPair[]
+  conflict_count: number
+  next_page_token?: string | null
+  time_zone?: string | null
+}
+
+export interface CalendarEventDetailResponse extends GoogleCalendarEventSummary {
+  description: string
+  organizer_email?: string | null
+  html_link?: string | null
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
