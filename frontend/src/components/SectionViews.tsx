@@ -20,6 +20,7 @@ import type {
 } from '../types/lifeos'
 import { AssistantPanel } from './AssistantPanel'
 import { CalendarSection } from './CalendarSection'
+import { ContactsSection } from './ContactsSection'
 import { DriveSection } from './DriveSection'
 import { GmailSection } from './GmailSection'
 import { ResearchSection } from './ResearchSection'
@@ -176,8 +177,13 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Customers & CRM"
-            subtitle="Lead tracking and follow-up pipeline"
+            subtitle="Lead tracking, follow-up pipeline, and Google Contacts CRM matching"
             badge="CRM Agent"
+          />
+          <ContactsSection
+            businessId={businessId}
+            showContacts
+            oauthNotice={oauthNotice}
           />
           <FollowUpsPanel followups={overview.customer_followups} />
         </div>
@@ -265,6 +271,7 @@ export function SectionViews({
             onAnalyzePrompt={onSendMessage}
           />
           <DriveSection businessId={businessId} showFiles={false} oauthNotice={oauthNotice} />
+          <ContactsSection businessId={businessId} showContacts={false} oauthNotice={oauthNotice} />
           <div className="grid gap-4 md:grid-cols-3">
             {[
               {

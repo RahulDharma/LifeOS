@@ -229,6 +229,40 @@ class CalendarAIScheduleResponse(BaseModel):
     suggested_slots: list[CalendarSlotSuggestion] = Field(default_factory=list)
 
 
+class ContactCrmMatch(BaseModel):
+    customer_id: str
+    customer_name: str
+    customer_email: str | None = None
+    customer_company: str = ""
+    customer_stage: str = ""
+    match_reason: str = "email"
+
+
+class GoogleContactSummary(BaseModel):
+    resource_name: str
+    display_name: str = "(No name)"
+    emails: list[str] = Field(default_factory=list)
+    phones: list[str] = Field(default_factory=list)
+    organization: str = ""
+    job_title: str = ""
+    photo_url: str | None = None
+    is_duplicate: bool = False
+    duplicate_reason: str | None = None
+    crm_matches: list[ContactCrmMatch] = Field(default_factory=list)
+
+
+class GoogleContactListResponse(BaseModel):
+    contacts: list[GoogleContactSummary]
+    next_page_token: str | None = None
+    total_people: int = 0
+    duplicate_count: int = 0
+
+
+class GoogleContactDetailResponse(GoogleContactSummary):
+    biography: str = ""
+    addresses: list[str] = Field(default_factory=list)
+
+
 class DriveFileSummary(BaseModel):
     id: str
     name: str

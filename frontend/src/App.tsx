@@ -143,6 +143,18 @@ export default function App() {
       setOauthNotice(`Google Drive connection failed (${reason}).`)
       setActiveSection('integrations')
       window.history.replaceState({}, '', window.location.pathname)
+    } else if (params.get('contacts') === 'connected') {
+      const email = params.get('email')
+      setOauthNotice(
+        email ? `Google Contacts connected: ${email}` : 'Google Contacts connected successfully.',
+      )
+      setActiveSection('customers')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (params.get('contacts') === 'error') {
+      const reason = params.get('reason') || 'authorization_failed'
+      setOauthNotice(`Google Contacts connection failed (${reason}).`)
+      setActiveSection('integrations')
+      window.history.replaceState({}, '', window.location.pathname)
     }
   }, [])
 

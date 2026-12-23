@@ -20,6 +20,8 @@ import type {
   GmailMessageListResponse,
   GmailSendApprovalResponse,
   GoogleConnectionStatusResponse,
+  GoogleContactDetailResponse,
+  GoogleContactListResponse,
   GoogleConnectResponse,
   HealthResponse,
   OrchestratorRunResponse,
@@ -604,6 +606,68 @@ export function rejectCalendarAction(
     {
       method: 'POST',
     },
+  )
+}
+
+// Phase 6 Step 7: Google Contacts API
+
+export function getGoogleContactsStatus(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/contacts/status${query}`)
+}
+
+export function connectGoogleContacts(businessId?: string | null): Promise<GoogleConnectResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/contacts/connect${query}`)
+}
+
+export function disconnectGoogleContacts(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(
+    `/integrations/google/contacts/disconnect${query}`,
+    {
+      method: 'DELETE',
+    },
+  )
+}
+
+export function listGoogleContacts(
+  params: { page_size?: number; page_token?: string | null },
+  businessId?: string | null,
+): Promise<GoogleContactListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (params.page_size) sp.set('page_size', String(params.page_size))
+  if (params.page_token) sp.set('page_token', params.page_token)
+  const qs = sp.toString()
+  return fetchJson<GoogleContactListResponse>(`/integrations/google/contacts${qs ? `?${qs}` : ''}`)
+}
+
+export function searchGoogleContacts(
+  query: string,
+  businessId?: string | null,
+): Promise<GoogleContactListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  sp.set('q', query)
+  return fetchJson<GoogleContactListResponse>(`/integrations/google/contacts/search?${sp.toString()}`)
+}
+
+export function getGoogleContactDetail(
+  resourceName: string,
+  businessId?: string | null,
+): Promise<GoogleContactDetailResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  const encodedPath = resourceName
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/')
+  return fetchJson<GoogleContactDetailResponse>(
+    `/integrations/google/contacts/${encodedPath}${query}`,
   )
 }
 

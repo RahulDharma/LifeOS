@@ -462,6 +462,40 @@ export interface CalendarAIScheduleResponse {
   suggested_slots: CalendarSlotSuggestion[]
 }
 
+export interface ContactCrmMatch {
+  customer_id: string
+  customer_name: string
+  customer_email?: string | null
+  customer_company: string
+  customer_stage: string
+  match_reason: string
+}
+
+export interface GoogleContactSummary {
+  resource_name: string
+  display_name: string
+  emails: string[]
+  phones: string[]
+  organization: string
+  job_title: string
+  photo_url?: string | null
+  is_duplicate: boolean
+  duplicate_reason?: string | null
+  crm_matches: ContactCrmMatch[]
+}
+
+export interface GoogleContactListResponse {
+  contacts: GoogleContactSummary[]
+  next_page_token?: string | null
+  total_people: number
+  duplicate_count: number
+}
+
+export interface GoogleContactDetailResponse extends GoogleContactSummary {
+  biography: string
+  addresses: string[]
+}
+
 export type ResearchCategory =
   | 'competitor_analysis'
   | 'market_research'

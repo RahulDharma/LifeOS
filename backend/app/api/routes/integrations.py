@@ -29,6 +29,11 @@ from app.integrations.google_calendar_service import (
     get_calendar_event_detail,
     list_calendar_events,
 )
+from app.integrations.google_contacts_service import (
+    get_google_contact_detail,
+    list_google_contacts,
+    search_google_contacts,
+)
 from app.integrations.google_drive_service import (
     analyze_drive_document,
     get_drive_file_content,
@@ -65,6 +70,8 @@ from app.integrations.schemas import (
     GmailSendApprovalResponse,
     GmailSendRequestPayload,
     GoogleConnectionStatusResponse,
+    GoogleContactDetailResponse,
+    GoogleContactListResponse,
     GoogleConnectResponse,
 )
 from app.models.user import Business, User
@@ -123,6 +130,8 @@ async def google_callback(
         param_key = "calendar"
     elif record.provider == "google_drive":
         param_key = "drive"
+    elif record.provider == "google_contacts":
+        param_key = "contacts"
     else:
         param_key = "gmail"
     return RedirectResponse(
@@ -563,4 +572,97 @@ async def google_drive_analyze_file(
         question=payload.question,
         provider_name=payload.provider,
         model_name=payload.model,
+    )
+
+
+# Phase 6 Step 7: Google Contacts (Read-Only)
+
+
+@router.get("/google/contacts/connect", response_model=GoogleConnectResponse)
+def google_contacts_connect(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+) -> GoogleConnectResponse:
+    auth_url, state = build_authorization_url(
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_contacts",
+    )
+    return GoogleConnectResponse(authorization_url=auth_url, state=state)
+
+
+@router.get("/google/contacts/status", response_model=GoogleConnectionStatusResponse)
+def google_contacts_status(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleConnectionStatusResponse:
+    return get_connection_status(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_contacts",
+    )
+
+
+@router.delete("/google/contacts/disconnect", response_model=GoogleConnectionStatusResponse)
+async def google_contacts_disconnect(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleConnectionStatusResponse:
+    return await disconnect_google_integration(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_contacts",
+    )
+
+
+@router.get("/google/contacts", response_model=GoogleContactListResponse)
+async def google_contacts_list(
+    page_size: int = Query(default=25, ge=1, le=50),
+    page_token: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleContactListResponse:
+    return await list_google_contacts(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        page_size=page_size,
+        page_token=page_token,
+    )
+
+
+@router.get("/google/contacts/search", response_model=GoogleContactListResponse)
+async def google_contacts_search(
+    q: str = Query(default="", max_length=200),
+    page_size: int = Query(default=20, ge=1, le=30),
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleContactListResponse:
+    return await search_google_contacts(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        query=q,
+        page_size=page_size,
+    )
+
+
+@router.get("/google/contacts/{resource_name:path}", response_model=GoogleContactDetailResponse)
+async def google_contacts_detail(
+    resource_name: str,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleContactDetailResponse:
+    return await get_google_contact_detail(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        resource_name=resource_name,
     )

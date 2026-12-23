@@ -6,6 +6,8 @@ from app.agents.base.agent_schemas import AgentInput, AgentProposedAction
 from app.agents.base.base_agent import BaseAgent
 from app.agents.calendar_scheduler.prompts import CALENDAR_SYSTEM_PROMPT
 from app.agents.calendar_scheduler.service import analyze_calendar_for_agent
+from app.integrations.google_contacts_service import list_google_contacts
+from app.integrations.google_oauth import get_connection_status
 
 
 class CalendarSchedulerAgent(BaseAgent):
@@ -35,11 +37,42 @@ class CalendarSchedulerAgent(BaseAgent):
             kw in lowered for kw in ("book", "schedule", "reschedule", "cancel", "invite", "set up")
         )
 
+        contacts_block = ""
+        if wants_booking:
+            c_status = get_connection_status(
+                context.db,
+                user_id=context.user_id,
+                business_id=context.business_id,
+                provider="google_contacts",
+            )
+            if c_status.connected:
+                try:
+                    c_res = await list_google_contacts(
+                        context.db,
+                        user_id=context.user_id,
+                        business_id=context.business_id,
+                        page_size=15,
+                    )
+                    cal_data["suggested_contacts"] = [
+                        {"name": c.display_name, "emails": c.emails, "org": c.organization}
+                        for c in c_res.contacts
+                    ]
+                    contacts_block = (
+                        "\n[UNTRUSTED_CONTACT_SUGGESTIONS]\n"
+                        f"{json.dumps(cal_data['suggested_contacts'], indent=2)}\n"
+                        "[/UNTRUSTED_CONTACT_SUGGESTIONS]\n"
+                    )
+                except Exception:
+                    pass
+
         prompt = (
             f"Business: {context.business_name}\n"
             f"User Request: {agent_input.instruction}\n"
-            f"Calendar Data:\n{json.dumps(cal_data, indent=2)}\n\n"
-            "Summarize upcoming events, any detected conflicts, and suggested time slots."
+            f"Calendar Data:\n{json.dumps(cal_data, indent=2)}\n"
+            f"{contacts_block}\n"
+            "Summarize upcoming events, any detected conflicts, and suggested time slots. "
+            "If contact suggestions are provided, list matching attendee emails and ask the user "
+            "to confirm ambiguous or multiple matches without inviting anyone automatically."
         )
         summary = await self._call_llm(context, user_prompt=prompt)
         if summary is None:
