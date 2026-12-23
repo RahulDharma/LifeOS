@@ -45,6 +45,73 @@ class GmailMessageDetailResponse(BaseModel):
     body_text: str = ""
     body_html: str | None = None
     labels: list[str] = Field(default_factory=list)
+    cc: str = ""
+    message_id_header: str | None = None
+    references_header: str | None = None
+
+
+class GmailDraftRequest(BaseModel):
+    mode: str = Field(default="compose", pattern="^(compose|reply|reply_all|improve|summarize_thread)$")
+    instruction: str = Field(default="", max_length=2000)
+    tone: str = Field(default="professional", pattern="^(professional|friendly|concise)$")
+    to: list[str] = Field(default_factory=list)
+    cc: list[str] = Field(default_factory=list)
+    bcc: list[str] = Field(default_factory=list)
+    subject: str = Field(default="", max_length=300)
+    body: str = Field(default="", max_length=20000)
+    reply_to_message_id: str | None = None
+    provider: str | None = None
+    model: str | None = None
+
+
+class GmailDraftResponse(BaseModel):
+    mode: str
+    tone: str
+    to: list[str] = Field(default_factory=list)
+    cc: list[str] = Field(default_factory=list)
+    bcc: list[str] = Field(default_factory=list)
+    subject: str
+    body: str
+    thread_id: str | None = None
+    in_reply_to: str | None = None
+    references: str | None = None
+    draft_hash: str
+    thread_summary: str | None = None
+
+
+class GmailSendRequestPayload(BaseModel):
+    to: list[str] = Field(min_length=1, max_length=20)
+    cc: list[str] = Field(default_factory=list, max_length=20)
+    bcc: list[str] = Field(default_factory=list, max_length=20)
+    subject: str = Field(min_length=1, max_length=300)
+    body: str = Field(min_length=1, max_length=20000)
+    thread_id: str | None = None
+    in_reply_to: str | None = None
+    references: str | None = None
+
+
+class GmailSendApprovalResponse(BaseModel):
+    approval_id: str
+    status: str
+    draft_hash: str
+    to: list[str]
+    cc: list[str]
+    bcc: list[str]
+    subject: str
+    body: str
+    thread_id: str | None = None
+    gmail_message_id: str | None = None
+    gmail_thread_id: str | None = None
+    detail: str | None = None
+
+
+class GmailApproveSendPayload(BaseModel):
+    to: list[str] | None = None
+    cc: list[str] | None = None
+    bcc: list[str] | None = None
+    subject: str | None = None
+    body: str | None = None
+    draft_hash: str | None = None
 
 
 class CalendarAttendee(BaseModel):

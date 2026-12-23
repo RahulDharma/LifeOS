@@ -1,12 +1,16 @@
 import base64
+from email.message import EmailMessage
+from email.utils import getaddresses, parseaddr
 import re
 from uuid import UUID
 
 import httpx
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.integrations.google_oauth import get_valid_access_token
+from app.models.governance import ConnectedIntegration
 from app.integrations.schemas import (
     GmailMessageDetailResponse,
     GmailMessageListResponse,
@@ -193,4 +197,126 @@ async def get_message_detail(
         body_text=body_text,
         body_html=body_html,
         labels=labels,
+        cc=hmap.get("cc", ""),
+        message_id_header=hmap.get("message-id") or None,
+        references_header=hmap.get("references") or None,
     )
+
+
+def has_gmail_send_scope(db: Session, *, user_id: UUID, business_id: UUID) -> bool:
+    record = db.execute(
+        select(ConnectedIntegration).where(
+            ConnectedIntegration.user_id == user_id,
+            ConnectedIntegration.business_id == business_id,
+            ConnectedIntegration.provider == "gmail",
+            ConnectedIntegration.status == "connected",
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        return False
+    return "https://www.googleapis.com/auth/gmail.send" in list(record.scopes or [])
+
+
+def validate_email_list(emails: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    for raw in emails:
+        _, addr = parseaddr(raw.strip())
+        if not addr or "@" not in addr or "." not in addr.split("@")[-1]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid email address: {raw}",
+            )
+        cleaned.append(addr)
+    return cleaned
+
+
+def extract_email_addresses(header_value: str) -> list[str]:
+    return [addr for _, addr in getaddresses([header_value]) if addr and "@" in addr]
+
+
+def build_mime_raw(
+    *,
+    to: list[str],
+    cc: list[str] | None = None,
+    bcc: list[str] | None = None,
+    subject: str,
+    body: str,
+    in_reply_to: str | None = None,
+    references: str | None = None,
+) -> str:
+    msg = EmailMessage()
+    msg["To"] = ", ".join(validate_email_list(to))
+    if cc:
+        msg["Cc"] = ", ".join(validate_email_list(cc))
+    if bcc:
+        msg["Bcc"] = ", ".join(validate_email_list(bcc))
+    msg["Subject"] = subject.strip()
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to.strip()
+    if references:
+        msg["References"] = references.strip()
+    msg.set_content(body)
+    return base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+
+
+async def send_gmail_message(
+    db: Session,
+    *,
+    user_id: UUID,
+    business_id: UUID,
+    to: list[str],
+    cc: list[str] | None = None,
+    bcc: list[str] | None = None,
+    subject: str,
+    body: str,
+    thread_id: str | None = None,
+    in_reply_to: str | None = None,
+    references: str | None = None,
+) -> dict:
+    if not has_gmail_send_scope(db, user_id=user_id, business_id=business_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Gmail send permission (gmail.send) is not granted. Please authorize Gmail Send first.",
+        )
+
+    access_token = await get_valid_access_token(db, user_id=user_id, business_id=business_id)
+    raw_b64 = build_mime_raw(
+        to=to,
+        cc=cc,
+        bcc=bcc,
+        subject=subject,
+        body=body,
+        in_reply_to=in_reply_to,
+        references=references,
+    )
+    payload: dict = {"raw": raw_b64}
+    if thread_id:
+        payload["threadId"] = thread_id
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.post(
+            f"{GMAIL_MESSAGES_URL}/send",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json=payload,
+        )
+    if resp.status_code == 401:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Gmail authorization expired or revoked. Please reconnect.",
+        )
+    if resp.status_code == 403:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Gmail rejected send due to missing gmail.send permission.",
+        )
+    if resp.status_code == 429:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Gmail API rate limit exceeded. Please try again shortly.",
+        )
+    if resp.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Gmail send failed with status {resp.status_code}.",
+        )
+    return resp.json()

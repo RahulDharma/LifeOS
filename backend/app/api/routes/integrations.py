@@ -1,5 +1,6 @@
 from datetime import datetime
 from urllib.parse import urlencode
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
@@ -8,6 +9,12 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_authorized_business, get_current_user
 from app.core.config import settings
 from app.db.session import get_db
+from app.integrations.gmail_send_service import (
+    approve_and_send_email,
+    create_send_approval_request,
+    generate_email_draft,
+    reject_send_approval,
+)
 from app.integrations.gmail_service import get_message_detail, list_messages
 from app.integrations.google_calendar_service import (
     get_calendar_event_detail,
@@ -34,8 +41,13 @@ from app.integrations.schemas import (
     DriveFileContentResponse,
     DriveFileDetailResponse,
     DriveFileListResponse,
+    GmailApproveSendPayload,
+    GmailDraftRequest,
+    GmailDraftResponse,
     GmailMessageDetailResponse,
     GmailMessageListResponse,
+    GmailSendApprovalResponse,
+    GmailSendRequestPayload,
     GoogleConnectionStatusResponse,
     GoogleConnectResponse,
 )
@@ -46,6 +58,7 @@ router = APIRouter(prefix="/integrations", tags=["integrations"])
 
 @router.get("/google/connect", response_model=GoogleConnectResponse)
 def google_connect(
+    include_send: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     business: Business = Depends(get_authorized_business),
 ) -> GoogleConnectResponse:
@@ -53,6 +66,7 @@ def google_connect(
         user_id=current_user.id,
         business_id=business.id,
         provider="gmail",
+        include_send=include_send,
     )
     return GoogleConnectResponse(authorization_url=auth_url, state=state)
 
@@ -156,6 +170,70 @@ async def gmail_get_message(
         user_id=current_user.id,
         business_id=business.id,
         message_id=message_id,
+    )
+
+
+@router.post("/gmail/draft", response_model=GmailDraftResponse)
+async def gmail_draft_email(
+    payload: GmailDraftRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GmailDraftResponse:
+    return await generate_email_draft(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        business_name=business.name,
+        user_name=current_user.full_name,
+        payload=payload,
+    )
+
+
+@router.post("/gmail/send/request", response_model=GmailSendApprovalResponse)
+def gmail_request_send_approval(
+    payload: GmailSendRequestPayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GmailSendApprovalResponse:
+    return create_send_approval_request(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        payload=payload,
+    )
+
+
+@router.post("/gmail/send/approvals/{approval_id}/approve", response_model=GmailSendApprovalResponse)
+async def gmail_approve_and_send(
+    approval_id: UUID,
+    payload: GmailApproveSendPayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GmailSendApprovalResponse:
+    return await approve_and_send_email(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        approval_id=approval_id,
+        payload=payload,
+    )
+
+
+@router.post("/gmail/send/approvals/{approval_id}/reject", response_model=GmailSendApprovalResponse)
+def gmail_reject_send(
+    approval_id: UUID,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GmailSendApprovalResponse:
+    return reject_send_approval(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        approval_id=approval_id,
     )
 
 

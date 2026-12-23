@@ -341,6 +341,39 @@ export interface GmailMessageDetailResponse extends GmailMessageSummary {
   body_text: string
   body_html?: string | null
   labels: string[]
+  cc?: string
+  message_id_header?: string | null
+  references_header?: string | null
+}
+
+export interface GmailDraftResponse {
+  mode: string
+  tone: string
+  to: string[]
+  cc: string[]
+  bcc: string[]
+  subject: string
+  body: string
+  thread_id?: string | null
+  in_reply_to?: string | null
+  references?: string | null
+  draft_hash: string
+  thread_summary?: string | null
+}
+
+export interface GmailSendApprovalResponse {
+  approval_id: string
+  status: string
+  draft_hash: string
+  to: string[]
+  cc: string[]
+  bcc: string[]
+  subject: string
+  body: string
+  thread_id?: string | null
+  gmail_message_id?: string | null
+  gmail_thread_id?: string | null
+  detail?: string | null
 }
 
 export interface CalendarAttendee {

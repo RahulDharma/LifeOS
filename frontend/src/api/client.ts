@@ -13,8 +13,10 @@ import type {
   DriveFileContentResponse,
   DriveFileDetailResponse,
   DriveFileListResponse,
+  GmailDraftResponse,
   GmailMessageDetailResponse,
   GmailMessageListResponse,
+  GmailSendApprovalResponse,
   GoogleConnectionStatusResponse,
   GoogleConnectResponse,
   HealthResponse,
@@ -312,9 +314,15 @@ export function getGoogleStatus(
   return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/status${query}`)
 }
 
-export function connectGoogleGmail(businessId?: string | null): Promise<GoogleConnectResponse> {
-  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
-  return fetchJson<GoogleConnectResponse>(`/integrations/google/connect${query}`)
+export function connectGoogleGmail(
+  businessId?: string | null,
+  includeSend = false,
+): Promise<GoogleConnectResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (includeSend) sp.set('include_send', 'true')
+  const qs = sp.toString()
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/connect${qs ? `?${qs}` : ''}`)
 }
 
 export function disconnectGoogleGmail(
@@ -352,6 +360,82 @@ export function getGmailMessageDetail(
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<GmailMessageDetailResponse>(
     `/integrations/gmail/messages/${encodeURIComponent(messageId)}${query}`,
+  )
+}
+
+export function draftGmailEmail(
+  payload: {
+    mode: 'compose' | 'reply' | 'reply_all' | 'improve' | 'summarize_thread'
+    instruction?: string
+    tone?: 'professional' | 'friendly' | 'concise'
+    to?: string[]
+    cc?: string[]
+    bcc?: string[]
+    subject?: string
+    body?: string
+    reply_to_message_id?: string | null
+  },
+  businessId?: string | null,
+): Promise<GmailDraftResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailDraftResponse>(`/integrations/gmail/draft${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function requestGmailSendApproval(
+  payload: {
+    to: string[]
+    cc?: string[]
+    bcc?: string[]
+    subject: string
+    body: string
+    thread_id?: string | null
+    in_reply_to?: string | null
+    references?: string | null
+  },
+  businessId?: string | null,
+): Promise<GmailSendApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailSendApprovalResponse>(`/integrations/gmail/send/request${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function approveAndSendGmail(
+  approvalId: string,
+  payload: {
+    to?: string[]
+    cc?: string[]
+    bcc?: string[]
+    subject?: string
+    body?: string
+    draft_hash?: string
+  },
+  businessId?: string | null,
+): Promise<GmailSendApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailSendApprovalResponse>(
+    `/integrations/gmail/send/approvals/${encodeURIComponent(approvalId)}/approve${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function rejectGmailSendApproval(
+  approvalId: string,
+  businessId?: string | null,
+): Promise<GmailSendApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailSendApprovalResponse>(
+    `/integrations/gmail/send/approvals/${encodeURIComponent(approvalId)}/reject${query}`,
+    {
+      method: 'POST',
+    },
   )
 }
 

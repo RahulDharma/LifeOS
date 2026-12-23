@@ -31,11 +31,16 @@ DRIVE_ABOUT_URL = "https://www.googleapis.com/drive/v3/about"
 GoogleProviderType = Literal["gmail", "google_calendar", "google_drive"]
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+GMAIL_SEND_SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+]
 CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 PROVIDER_SCOPES: dict[str, list[str]] = {
     "gmail": GMAIL_SCOPES,
+    "gmail_send": GMAIL_SEND_SCOPES,
     "google_calendar": CALENDAR_SCOPES,
     "google_drive": DRIVE_SCOPES,
 }
@@ -60,9 +65,10 @@ def build_authorization_url(
     user_id: UUID,
     business_id: UUID,
     provider: GoogleProviderType = "gmail",
+    include_send: bool = False,
 ) -> tuple[str, str]:
     _validate_google_oauth_config()
-    scopes = PROVIDER_SCOPES[provider]
+    scopes = GMAIL_SEND_SCOPES if (provider == "gmail" and include_send) else PROVIDER_SCOPES[provider]
     state = create_oauth_state_token(str(user_id), str(business_id), provider=provider)
     params = {
         "client_id": settings.google_client_id.strip(),
@@ -184,7 +190,11 @@ def save_google_connection(
 
     expires_in = int(token_payload.get("expires_in", 3600))
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
-    scopes = PROVIDER_SCOPES[provider]
+    raw_scope = str(token_payload.get("scope") or "").strip()
+    if raw_scope:
+        scopes = [s for s in raw_scope.split() if s]
+    else:
+        scopes = PROVIDER_SCOPES[provider]
 
     encrypted = encrypt_secret(
         json.dumps(
