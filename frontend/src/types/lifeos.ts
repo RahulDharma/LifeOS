@@ -393,6 +393,9 @@ export interface GoogleCalendarEventSummary {
   status: string
   attendees: CalendarAttendee[]
   has_conflict: boolean
+  meet_link?: string | null
+  conference_status?: string | null
+  conference_id?: string | null
 }
 
 export interface CalendarConflictPair {
@@ -439,6 +442,10 @@ export interface CalendarApprovalResponse {
   suggested_slots: CalendarSlotSuggestion[]
   google_event_id?: string | null
   html_link?: string | null
+  meet_link?: string | null
+  conference_status?: string | null
+  conference_id?: string | null
+  add_meeting_link?: boolean
   detail?: string | null
 }
 

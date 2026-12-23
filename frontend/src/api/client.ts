@@ -553,6 +553,7 @@ export function requestUpdateCalendarEvent(
     time_zone?: string
     location?: string
     attendees?: string[]
+    add_meeting_link?: boolean
   },
   businessId?: string | null,
 ): Promise<CalendarApprovalResponse> {

@@ -35,6 +35,24 @@ def _parse_iso_dt(value: str | None) -> datetime | None:
         return None
 
 
+def extract_meet_conference(item: dict) -> tuple[str | None, str | None, str | None]:
+    """Extract (meet_link, conference_status, conference_id) from a Google Calendar event."""
+    conf = item.get("conferenceData") or {}
+    conf_id = conf.get("conferenceId")
+    create_req = conf.get("createRequest") or {}
+    status_code = (create_req.get("status") or {}).get("statusCode")
+
+    meet_link: str | None = item.get("hangoutLink")
+    if not meet_link:
+        for ep in conf.get("entryPoints") or []:
+            if ep.get("entryPointType") == "video" and ep.get("uri"):
+                meet_link = str(ep["uri"])
+                break
+    if meet_link and not status_code:
+        status_code = "success"
+    return meet_link, status_code, conf_id
+
+
 def _parse_event_summary(item: dict, default_tz: str | None = None) -> GoogleCalendarEventSummary:
     start_obj = item.get("start") or {}
     end_obj = item.get("end") or {}
@@ -53,6 +71,8 @@ def _parse_event_summary(item: dict, default_tz: str | None = None) -> GoogleCal
         if a.get("email")
     ]
 
+    meet_link, conference_status, conference_id = extract_meet_conference(item)
+
     return GoogleCalendarEventSummary(
         id=str(item.get("id", "")),
         title=str(item.get("summary") or "(Untitled event)"),
@@ -64,6 +84,9 @@ def _parse_event_summary(item: dict, default_tz: str | None = None) -> GoogleCal
         status=str(item.get("status") or "confirmed"),
         attendees=attendees,
         has_conflict=False,
+        meet_link=meet_link,
+        conference_status=conference_status,
+        conference_id=conference_id,
     )
 
 
@@ -416,6 +439,7 @@ async def update_calendar_event(
     patch_fields: dict,
     send_updates: str = "all",
     expected_etag: str | None = None,
+    add_meeting_link: bool = False,
 ) -> dict:
     if not has_calendar_events_scope(db, user_id=user_id, business_id=business_id):
         raise HTTPException(
@@ -429,12 +453,23 @@ async def update_calendar_event(
     if expected_etag:
         headers["If-Match"] = expected_etag
 
+    params: dict[str, str | int] = {"sendUpdates": send_updates}
+    body = dict(patch_fields)
+    if add_meeting_link:
+        params["conferenceDataVersion"] = 1
+        body["conferenceData"] = {
+            "createRequest": {
+                "requestId": uuid4().hex,
+                "conferenceSolutionKey": {"type": "hangoutsMeet"},
+            }
+        }
+
     async with httpx.AsyncClient(timeout=20.0) as client:
         resp = await client.patch(
             f"{CALENDAR_EVENTS_URL}/{event_id}",
             headers=headers,
-            params={"sendUpdates": send_updates},
-            json=patch_fields,
+            params=params,
+            json=body,
         )
     _handle_calendar_write_error(resp, "updating event")
     return resp.json()

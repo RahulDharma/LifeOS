@@ -14,6 +14,7 @@ from app.integrations.google_calendar_service import (
     cancel_calendar_event,
     check_time_slot_conflicts,
     create_calendar_event,
+    extract_meet_conference,
     get_calendar_event_detail,
     list_calendar_events,
     update_calendar_event,
@@ -101,6 +102,7 @@ async def request_create_calendar_approval(
         attendees=clean_attendees,
         conflicts=conflicts,
         suggested_slots=suggestions,
+        add_meeting_link=payload.add_meeting_link,
         detail="Approval request created. Event will not be created until approved.",
     )
 
@@ -116,6 +118,11 @@ async def request_update_calendar_approval(
     current = await get_calendar_event_detail(
         db, user_id=user_id, business_id=business_id, event_id=event_id
     )
+    if payload.add_meeting_link and current.meet_link:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Event already has a Google Meet link; refusing to replace it.",
+        )
     new_title = (payload.title if payload.title is not None else current.title).strip()
     new_desc = (payload.description if payload.description is not None else current.description).strip()
     new_loc = (payload.location if payload.location is not None else current.location).strip()
@@ -149,6 +156,7 @@ async def request_update_calendar_approval(
         "time_zone": tz_key,
         "location": new_loc,
         "attendees": new_attendees,
+        "add_meeting_link": payload.add_meeting_link,
         "send_updates": payload.send_updates,
     }
     action_hash = compute_calendar_action_hash(action_data)
@@ -186,6 +194,7 @@ async def request_update_calendar_approval(
         attendees=new_attendees,
         conflicts=conflicts,
         suggested_slots=suggestions,
+        add_meeting_link=payload.add_meeting_link,
         detail="Approval request created. Event will not be modified until approved.",
     )
 
@@ -296,6 +305,9 @@ async def approve_and_execute_calendar(
     try:
         google_event_id: str | None = event_id
         html_link: str | None = None
+        meet_link: str | None = None
+        conference_status: str | None = None
+        conference_id: str | None = None
         if op == "create":
             created = await create_calendar_event(
                 db,
@@ -313,6 +325,12 @@ async def approve_and_execute_calendar(
             )
             google_event_id = created.get("id")
             html_link = created.get("htmlLink")
+            meet_link, conference_status, conference_id = extract_meet_conference(created)
+            if stored.get("add_meeting_link") and conference_status == "failure":
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Google Meet conference creation failed.",
+                )
         elif op == "update" and event_id:
             patch_fields = {
                 "summary": stored["title"],
@@ -330,9 +348,16 @@ async def approve_and_execute_calendar(
                 patch_fields=patch_fields,
                 send_updates=str(stored.get("send_updates") or "all"),
                 expected_etag=expected_etag,
+                add_meeting_link=bool(stored.get("add_meeting_link")),
             )
             google_event_id = updated.get("id") or event_id
             html_link = updated.get("htmlLink")
+            meet_link, conference_status, conference_id = extract_meet_conference(updated)
+            if stored.get("add_meeting_link") and conference_status == "failure":
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Google Meet conference creation failed.",
+                )
         elif op == "cancel" and event_id:
             await cancel_calendar_event(
                 db,
@@ -366,6 +391,9 @@ async def approve_and_execute_calendar(
     record.decided_at = datetime.now(timezone.utc)
     stored["executed"] = True
     stored["google_event_id"] = google_event_id
+    stored["meet_link"] = meet_link
+    stored["conference_status"] = conference_status
+    stored["conference_id"] = conference_id
     record.payload_json = stored
     db.add(
         AgentExecutionLog(
@@ -393,6 +421,10 @@ async def approve_and_execute_calendar(
         attendees=list(stored.get("attendees") or []),
         google_event_id=google_event_id,
         html_link=html_link,
+        meet_link=meet_link,
+        conference_status=conference_status,
+        conference_id=conference_id,
+        add_meeting_link=bool(stored.get("add_meeting_link")),
         detail=f"Calendar {op} executed on Google Calendar.",
     )
 
@@ -452,6 +484,10 @@ def get_calendar_approval_status(
         end_time=stored.get("end_time"),
         time_zone=str(stored.get("time_zone") or "UTC"),
         google_event_id=stored.get("google_event_id"),
+        meet_link=stored.get("meet_link"),
+        conference_status=stored.get("conference_status"),
+        conference_id=stored.get("conference_id"),
+        add_meeting_link=bool(stored.get("add_meeting_link")),
     )
 
 
@@ -550,14 +586,19 @@ async def run_ai_schedule_assistant(
         exclude_event_id=target_event_id,
     )
 
+    wants_meet = any(
+        kw in payload.instruction.lower()
+        for kw in ("meet", "google meet", "online meeting", "video", "hangouts", "virtual")
+    )
     proposed = CalendarEventCreatePayload(
         title=title,
         description="",
         start_time=start_iso,
         end_time=end_iso,
         time_zone=tz_key,
-        location=location,
+        location="Google Meet" if wants_meet and not location else location,
         attendees=[],
+        add_meeting_link=wants_meet,
     )
     return CalendarAIScheduleResponse(
         operation=operation,

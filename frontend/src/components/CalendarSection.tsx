@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Copy,
   Edit3,
   ExternalLink,
   Loader2,
@@ -16,6 +17,7 @@ import {
   Trash2,
   Unlink,
   Users,
+  Video,
   X,
 } from 'lucide-react'
 import {
@@ -106,6 +108,36 @@ export function CalendarSection({
   const [pendingApproval, setPendingApproval] = useState<CalendarApprovalResponse | null>(null)
   const [decidingApproval, setDecidingApproval] = useState(false)
   const [calNotice, setCalNotice] = useState<string | null>(null)
+  const [copiedMeet, setCopiedMeet] = useState(false)
+
+  const handleCopyMeetLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedMeet(true)
+      setTimeout(() => setCopiedMeet(false), 2000)
+    } catch {
+      setError('Could not copy Meet link to clipboard.')
+    }
+  }
+
+  const handleRequestAddMeet = async () => {
+    if (!detail) return
+    setRequestingApproval(true)
+    setError(null)
+    try {
+      const res = await requestUpdateCalendarEvent(
+        detail.id,
+        { add_meeting_link: true },
+        businessId,
+      )
+      setPendingApproval(res)
+      setSchedulerOpen(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to request Google Meet link')
+    } finally {
+      setRequestingApproval(false)
+    }
+  }
 
   const hasEventsScope = Boolean(
     status?.scopes?.includes('https://www.googleapis.com/auth/calendar.events'),
@@ -174,6 +206,7 @@ export function CalendarSection({
         setEvEnd(res.proposed_event.end_time)
         setEvTz(res.proposed_event.time_zone)
         setEvLocation(res.proposed_event.location)
+        setAddMeetLink(Boolean(res.proposed_event.add_meeting_link))
       }
       setSchedulerOpen(true)
     } catch (err) {
@@ -262,7 +295,11 @@ export function CalendarSection({
       )
       setPendingApproval(null)
       setSchedulerOpen(false)
-      setCalNotice(`Calendar ${res.operation} confirmed on Google Calendar (${res.title}).`)
+      setCalNotice(
+        res.meet_link
+          ? `Calendar ${res.operation} confirmed (${res.title}) · Meet link: ${res.meet_link}`
+          : `Calendar ${res.operation} confirmed on Google Calendar (${res.title}).`,
+      )
       await loadEvents()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to execute calendar operation')
@@ -587,6 +624,9 @@ export function CalendarSection({
                 {pendingApproval.attendees.length > 0 && (
                   <p><strong>Attendees:</strong> {pendingApproval.attendees.join(', ')}</p>
                 )}
+                {pendingApproval.add_meeting_link && (
+                  <p className="text-primary"><strong>Google Meet:</strong> Will generate unique Meet conference link (hangoutsMeet)</p>
+                )}
               </div>
 
               {pendingApproval.conflicts.length > 0 && (
@@ -818,11 +858,19 @@ export function CalendarSection({
                           <span className="text-[11px] font-medium text-primary">
                             {formatEventDate(ev.start_time)}
                           </span>
-                          {ev.has_conflict && (
-                            <span className="rounded bg-warning-container/25 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
-                              Conflict
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1">
+                            {ev.meet_link && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-primary-container/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                <Video size={10} />
+                                Meet
+                              </span>
+                            )}
+                            {ev.has_conflict && (
+                              <span className="rounded bg-warning-container/25 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                                Conflict
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <p className="mt-1 truncate text-xs font-semibold text-on-surface">
                           {ev.title}
@@ -893,6 +941,17 @@ export function CalendarSection({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {!detail.meet_link && (
+                        <button
+                          type="button"
+                          disabled={requestingApproval}
+                          onClick={() => void handleRequestAddMeet()}
+                          className="inline-flex items-center gap-1 rounded-xl border border-primary-container/30 bg-primary-container/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary-container/20"
+                        >
+                          <Video size={12} />
+                          <span>Add Google Meet</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={openEditForm}
@@ -923,6 +982,50 @@ export function CalendarSection({
                       )}
                     </div>
                   </div>
+
+                  {detail.meet_link && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-container/30 bg-primary-container/10 px-4 py-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        <Video size={15} className="text-primary" />
+                        <div>
+                          <p className="font-semibold text-primary">Google Meet Ready</p>
+                          <p className="text-[11px] text-on-surface-variant">{detail.meet_link}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMeetLink(detail.meet_link!)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-container px-2.5 py-1.5 text-[11px] font-medium text-on-surface hover:border-primary-container"
+                        >
+                          <Copy size={11} />
+                          <span>{copiedMeet ? 'Copied!' : 'Copy Link'}</span>
+                        </button>
+                        <a
+                          href={detail.meet_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary-container px-3 py-1.5 text-[11px] font-semibold text-on-primary"
+                        >
+                          <ExternalLink size={11} />
+                          <span>Join Meeting</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {!detail.meet_link && detail.conference_status === 'pending' && (
+                    <div className="flex items-center justify-between rounded-xl border border-warning-container/40 bg-warning-container/15 px-4 py-2.5 text-xs text-warning">
+                      <span>Google Meet conference creation is pending...</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleSelectEvent(detail.id)}
+                        className="rounded-lg border border-warning/40 px-2.5 py-1 text-[11px] font-semibold"
+                      >
+                        Refresh Status
+                      </button>
+                    </div>
+                  )}
 
                   {detail.attendees.length > 0 && (
                     <div>

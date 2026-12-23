@@ -131,6 +131,9 @@ class GoogleCalendarEventSummary(BaseModel):
     status: str = "confirmed"
     attendees: list[CalendarAttendee] = Field(default_factory=list)
     has_conflict: bool = False
+    meet_link: str | None = None
+    conference_status: str | None = None
+    conference_id: str | None = None
 
 
 class CalendarConflictPair(BaseModel):
@@ -181,6 +184,7 @@ class CalendarEventUpdatePayload(BaseModel):
     time_zone: str | None = Field(default=None, max_length=80)
     location: str | None = Field(default=None, max_length=300)
     attendees: list[str] | None = Field(default=None, max_length=30)
+    add_meeting_link: bool = False
     send_updates: str = Field(default="all", pattern="^(all|externalOnly|none)$")
 
 
@@ -209,6 +213,10 @@ class CalendarApprovalResponse(BaseModel):
     suggested_slots: list[CalendarSlotSuggestion] = Field(default_factory=list)
     google_event_id: str | None = None
     html_link: str | None = None
+    meet_link: str | None = None
+    conference_status: str | None = None
+    conference_id: str | None = None
+    add_meeting_link: bool = False
     detail: str | None = None
 
 
