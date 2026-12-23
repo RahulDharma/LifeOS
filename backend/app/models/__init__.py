@@ -7,6 +7,7 @@ from app.models.governance import (
     ConnectedIntegration,
     MemoryRecord,
 )
+from app.models.research import ResearchReport
 from app.models.user import Business, User, UserPermission
 from app.models.workspace import CalendarEvent, Conversation, Message, Reminder, Task
 
@@ -26,4 +27,5 @@ __all__ = [
     "ConnectedIntegration",
     "MemoryRecord",
     "ApprovalRequest",
+    "ResearchReport",
 ]

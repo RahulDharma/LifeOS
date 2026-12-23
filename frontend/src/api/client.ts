@@ -15,6 +15,9 @@ import type {
   GoogleConnectResponse,
   HealthResponse,
   OrchestratorRunResponse,
+  ResearchCategory,
+  ResearchReportResponse,
+  SearchResponse,
   TaskItem,
   TokenResponse,
 } from '../types/lifeos'
@@ -406,5 +409,62 @@ export function getGoogleCalendarEventDetail(
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<CalendarEventDetailResponse>(
     `/integrations/google/calendar/events/${encodeURIComponent(eventId)}${query}`,
+  )
+}
+
+// Phase 6 Step 3: Live Web Research API
+
+export function searchWeb(
+  payload: {
+    query: string
+    category?: ResearchCategory
+    search_depth?: 'basic' | 'advanced'
+    max_results?: number
+    days?: number | null
+  },
+  businessId?: string | null,
+): Promise<SearchResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<SearchResponse>(`/research/search${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function createResearchReport(
+  payload: {
+    query: string
+    category?: ResearchCategory
+    search_depth?: 'basic' | 'advanced'
+    max_results?: number
+    days?: number | null
+    save_report?: boolean
+  },
+  businessId?: string | null,
+): Promise<ResearchReportResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ResearchReportResponse>(`/research/report${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function listResearchHistory(
+  businessId?: string | null,
+  limit = 20,
+): Promise<ResearchReportResponse[]> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  sp.set('limit', String(limit))
+  return fetchJson<ResearchReportResponse[]>(`/research/history?${sp.toString()}`)
+}
+
+export function getResearchReport(
+  reportId: string,
+  businessId?: string | null,
+): Promise<ResearchReportResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ResearchReportResponse>(
+    `/research/reports/${encodeURIComponent(reportId)}${query}`,
   )
 }

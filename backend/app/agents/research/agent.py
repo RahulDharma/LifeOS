@@ -1,48 +1,69 @@
-import json
-
 from app.agents.base.agent_context import AgentContext
 from app.agents.base.agent_result import AgentResult
 from app.agents.base.agent_schemas import AgentInput
 from app.agents.base.base_agent import BaseAgent
 from app.agents.research.prompts import RESEARCH_SYSTEM_PROMPT
-from app.agents.research.service import build_research_plan_structure
+from app.agents.research.service import run_live_research_for_agent
 
 
 class ResearchAgent(BaseAgent):
     agent_id = "research"
     name = "Research Agent"
-    description = "Structures research objectives, competitor frameworks, and document analysis."
+    description = "Performs live web research via Tavily, compares sources, and generates cited reports."
     supported_intents = ["research"]
     capabilities = [
-        "Structure research objectives and information gaps",
-        "Build competitor analysis frameworks",
-        "Analyze user-provided documents and notes",
+        "Live web search via Tavily Search API",
+        "Competitor, market, pricing, and industry analysis",
+        "Source deduplication and numbered citation generation",
+        "Structured 10-section research reports persisted in MySQL",
     ]
     system_prompt = RESEARCH_SYSTEM_PROMPT
-    default_scope = "response_only"
+    default_scope = "internal_read"
     requires_db = False
 
     async def execute(self, context: AgentContext, agent_input: AgentInput) -> AgentResult:
-        structure = build_research_plan_structure(agent_input.instruction, context.business_industry)
-        prompt = (
-            f"Business: {context.business_name} (Industry: {context.business_industry})\n"
-            f"Research Request: {agent_input.instruction}\n"
-            f"Structure:\n{json.dumps(structure, indent=2)}\n\n"
-            "Produce a structured research brief/framework and clearly note any information gaps."
+        res = await run_live_research_for_agent(
+            db=context.db,
+            user_id=context.user_id,
+            business_id=context.business_id,
+            business_name=context.business_name,
+            business_industry=context.business_industry,
+            conversation_id=context.conversation_id,
+            instruction=agent_input.instruction,
+            provider=context.provider,
+            model=context.model,
         )
-        summary = await self._call_llm(context, user_prompt=prompt)
-        if summary is None:
-            summary = (
-                f"Structured research plan prepared for '{structure['topic']}' "
-                "(live web search is not enabled yet; analysis is framework-based)."
+
+        report = res.report
+        if report.live_web_used:
+            findings_preview = "\n".join(f"- {item}" for item in report.key_findings[:4])
+            citations_preview = "\n".join(
+                f"[{c.id}] {c.title} ({c.domain}) - {c.url}"
+                for c in report.citations[:5]
             )
+            summary = (
+                f"{report.executive_summary}\n\n"
+                + (f"Key Findings:\n{findings_preview}\n\n" if findings_preview else "")
+                + (f"Sources:\n{citations_preview}" if citations_preview else "")
+            ).strip()
+        else:
+            summary = report.executive_summary
 
         return AgentResult(
             agent_id=self.agent_id,
             agent_name=self.name,
             step_number=agent_input.step_number,
             status="completed",
-            operation_scope="response_only",
+            operation_scope="internal_read",
             summary=summary,
-            data=structure,
+            data={
+                "report_id": str(res.id) if res.id else None,
+                "research_type": res.research_type,
+                "live_web_access": report.live_web_used,
+                "live_web_used": report.live_web_used,
+                "source_count": len(res.sources),
+                "citation_count": len(report.citations),
+                "report": report.model_dump(mode="json"),
+                "sources": [s.model_dump(mode="json") for s in res.sources],
+            },
         )

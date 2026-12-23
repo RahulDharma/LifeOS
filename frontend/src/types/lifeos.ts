@@ -383,6 +383,77 @@ export interface CalendarEventDetailResponse extends GoogleCalendarEventSummary 
   html_link?: string | null
 }
 
+export type ResearchCategory =
+  | 'competitor_analysis'
+  | 'market_research'
+  | 'industry_research'
+  | 'product_comparison'
+  | 'pricing_analysis'
+  | 'business_opportunities'
+  | 'technology_research'
+  | 'general_research'
+
+export interface SearchSource {
+  title: string
+  url: string
+  domain: string
+  snippet: string
+  published_date?: string | null
+  content: string
+  retrieved_at: string
+  score?: number | null
+}
+
+export interface SearchResponse {
+  query: string
+  category: ResearchCategory
+  search_depth: 'basic' | 'advanced'
+  provider: string
+  live_search_performed: boolean
+  total_results: number
+  results: SearchSource[]
+  retrieved_at: string
+  error?: string | null
+}
+
+export interface CitationItem {
+  id: number
+  title: string
+  url: string
+  domain: string
+  published_date?: string | null
+  snippet: string
+}
+
+export interface ResearchReportStructure {
+  research_question: string
+  research_type: ResearchCategory
+  executive_summary: string
+  key_findings: string[]
+  detailed_analysis: string
+  comparisons: string[]
+  opportunities: string[]
+  risks: string[]
+  recommendations: string[]
+  information_gaps: string[]
+  contradictions: string[]
+  citations: CitationItem[]
+  live_web_used: boolean
+}
+
+export interface ResearchReportResponse {
+  id?: string | null
+  business_id: string
+  conversation_id?: string | null
+  research_query: string
+  research_type: string
+  report: ResearchReportStructure
+  sources: SearchSource[]
+  provider?: string | null
+  model?: string | null
+  created_at?: string | null
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'

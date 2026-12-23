@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     integrations_encryption_key: str = ""
     frontend_base_url: str = "http://localhost:5173"
 
+    # Phase 6 Step 3: Live Web Research (Tavily)
+    tavily_api_key: str = ""
+    tavily_timeout_seconds: float = 20.0
+    tavily_max_results: int = 8
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @field_validator("cors_origins", mode="before")

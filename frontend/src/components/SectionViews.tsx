@@ -21,6 +21,7 @@ import type {
 import { AssistantPanel } from './AssistantPanel'
 import { CalendarSection } from './CalendarSection'
 import { GmailSection } from './GmailSection'
+import { ResearchSection } from './ResearchSection'
 import {
   BusinessPulsePanel,
   EmailsPanel,
@@ -201,17 +202,14 @@ export function SectionViews({
 
     case 'research':
       return (
-        <PlaceholderModule
-          icon={<Globe size={20} />}
-          title="Market & Competitor Research"
-          badge="Research Agent"
-          description="Monitor competitors, synthesize market intelligence, and analyze executive documents."
-          items={[
-            'Competitor pricing & positioning tracker',
-            'Document analysis & executive briefs',
-            'Weekly market signal digest',
-          ]}
-        />
+        <div className="space-y-4">
+          <SectionHeader
+            title="Market & Competitor Research"
+            subtitle="Live Tavily web search, source citations, and persisted executive research reports"
+            badge="Research Agent"
+          />
+          <ResearchSection businessId={businessId} />
+        </div>
       )
 
     case 'marketing':
