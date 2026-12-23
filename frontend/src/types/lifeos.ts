@@ -1,0 +1,339 @@
+export type NavSectionId =
+  | 'overview'
+  | 'assistant'
+  | 'inbox'
+  | 'calendar'
+  | 'tasks'
+  | 'customers'
+  | 'bi'
+  | 'research'
+  | 'marketing'
+  | 'memory'
+  | 'integrations'
+  | 'settings'
+
+export interface AuthUser {
+  id: string
+  email: string
+  full_name: string
+  is_active: boolean
+  last_login_at?: string | null
+  created_at: string
+}
+
+export interface Business {
+  id: string
+  owner_id: string
+  name: string
+  industry: string
+  timezone: string
+  currency: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface TokenResponse {
+  access_token: string
+  refresh_token: string
+  token_type: string
+  expires_in_minutes: number
+  user: AuthUser
+  businesses: Business[]
+}
+
+export interface AuthMeResponse {
+  user: AuthUser
+  businesses: Business[]
+}
+
+export interface DatabaseHealth {
+  status: 'connected' | 'disconnected'
+  engine: string
+  detail?: string | null
+}
+
+export interface HealthResponse {
+  status: 'ok' | 'degraded'
+  service: string
+  version: string
+  environment: string
+  database: DatabaseHealth
+}
+
+export interface MetricItem {
+  id: string
+  label: string
+  value: string
+  delta: string
+  note: string
+  trend: 'up' | 'down' | 'neutral'
+}
+
+export interface MeetingItem {
+  id: string
+  title: string
+  time_range: string
+  participants: string[]
+  location: string
+  status: 'confirmed' | 'pending_approval' | 'conflict'
+  brief: string
+}
+
+export interface TaskItem {
+  id: string
+  title: string
+  due_label: string
+  priority: 'high' | 'medium' | 'low'
+  category: string
+  completed: boolean
+}
+
+export interface EmailItem {
+  id: string
+  sender: string
+  sender_role: string
+  subject: string
+  summary: string
+  received_at: string
+  urgency: 'urgent' | 'important' | 'normal'
+  requires_reply: boolean
+}
+
+export interface FollowUpItem {
+  id: string
+  customer_name: string
+  company: string
+  stage: string
+  last_contact: string
+  next_step: string
+  owner_agent: string
+}
+
+export interface BusinessActivitySummary {
+  revenue_mtd: string
+  expenses_mtd: string
+  net_margin: string
+  active_leads: number
+  team_focus: string
+  highlights: string[]
+}
+
+export interface RecommendationItem {
+  id: string
+  title: string
+  rationale: string
+  suggested_agent: string
+  requires_approval: boolean
+  action_prompt: string
+}
+
+export interface DashboardOverviewResponse {
+  greeting: string
+  date_label: string
+  business_id: string
+  workspace_name: string
+  executive_summary: string
+  metrics: MetricItem[]
+  meetings: MeetingItem[]
+  tasks: TaskItem[]
+  important_emails: EmailItem[]
+  customer_followups: FollowUpItem[]
+  business_activity: BusinessActivitySummary
+  recommendations: RecommendationItem[]
+  suggested_prompts: string[]
+}
+
+export interface SuggestedAction {
+  action_type: string
+  title: string
+  description: string
+  requires_approval: boolean
+  agent_hint: string
+}
+
+export interface StructuredAIOutput {
+  message: string
+  intent: string
+  confidence: number
+  requires_clarification: boolean
+  suggested_actions: SuggestedAction[]
+  tool_calls: Record<string, unknown>[]
+  execution_status: 'response_only'
+}
+
+export interface TokenUsage {
+  prompt_tokens?: number | null
+  completion_tokens?: number | null
+  total_tokens?: number | null
+}
+
+export interface AIChatResponse {
+  conversation_id: string
+  message_id: string
+  provider: string
+  model: string
+  usage?: TokenUsage | null
+  response: StructuredAIOutput
+}
+
+export interface AIProviderInfo {
+  id: string
+  name: string
+  available: boolean
+  is_default: boolean
+  default_model: string
+  status_reason?: string | null
+}
+
+export interface AIModelInfo {
+  id: string
+  provider: string
+  label: string
+  is_default: boolean
+  supports_streaming: boolean
+  supports_structured_json: boolean
+}
+
+export interface ConversationSummary {
+  id: string
+  business_id: string
+  title: string
+  status: string
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
+export interface ExecutionPlanStep {
+  step_number: number
+  title: string
+  description: string
+  assigned_agent: string
+  depends_on: number[]
+  expected_output: string
+  operation_scope: 'response_only' | 'internal_read' | 'internal_write' | 'external_action'
+  requires_approval: boolean
+}
+
+export interface ActionProposal {
+  action_type: string
+  title: string
+  description: string
+  assigned_agent: string
+  operation_scope: 'response_only' | 'internal_read' | 'internal_write' | 'external_action'
+  risk_level: 'low' | 'sensitive'
+  requires_approval: boolean
+  status: 'proposed' | 'awaiting_approval'
+}
+
+export type OrchestratorStatus =
+  | 'analyzing'
+  | 'planning'
+  | 'routing'
+  | 'running'
+  | 'awaiting_approval'
+  | 'partially_completed'
+  | 'completed'
+  | 'failed'
+
+export interface AgentResultItem {
+  agent_id: string
+  agent_name: string
+  step_number: number
+  status: 'pending' | 'running' | 'completed' | 'partially_completed' | 'awaiting_approval' | 'unavailable' | 'failed'
+  operation_scope: 'response_only' | 'internal_read' | 'internal_write' | 'external_action'
+  summary: string
+  approval_required: boolean
+  error_message?: string | null
+  duration_ms: number
+}
+
+export interface OrchestratorRunResponse {
+  execution_id: string
+  conversation_id: string
+  message_id: string
+  intent: string
+  intent_confidence: number
+  intent_explanation: string
+  complexity: 'simple' | 'complex'
+  requires_planning: boolean
+  execution_plan: ExecutionPlanStep[]
+  agent_results: AgentResultItem[]
+  selected_agents: string[]
+  operation_scope: 'response_only' | 'internal_read' | 'internal_write' | 'external_action'
+  action_proposals: ActionProposal[]
+  approval_required: boolean
+  approval_status: string
+  execution_status: OrchestratorStatus
+  final_response: string
+  provider: string
+  model: string
+  error_message?: string | null
+}
+
+export interface MessageRecordResponse {
+  id: string
+  conversation_id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  metadata_json?: {
+    execution_id?: string
+    provider?: string
+    model?: string
+    intent?: string
+    confidence?: number
+    intent_confidence?: number
+    intent_explanation?: string
+    complexity?: 'simple' | 'complex'
+    requires_planning?: boolean
+    execution_plan?: ExecutionPlanStep[]
+    agent_results?: AgentResultItem[]
+    selected_agents?: string[]
+    operation_scope?: 'response_only' | 'internal_read' | 'internal_write' | 'external_action'
+    action_proposals?: ActionProposal[]
+    approval_required?: boolean
+    approval_status?: string
+    execution_status?: OrchestratorStatus | 'response_only'
+    requires_clarification?: boolean
+    suggested_actions?: SuggestedAction[]
+    usage?: TokenUsage | null
+  } | null
+  created_at: string
+}
+
+export interface ConversationDetailResponse {
+  conversation: ConversationSummary
+  messages: MessageRecordResponse[]
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: string
+  isError?: boolean
+  aiMeta?: {
+    provider: string
+    model: string
+    usage?: TokenUsage | null
+    structured: StructuredAIOutput
+  }
+  orchestrationMeta?: {
+    execution_id: string
+    intent: string
+    intent_confidence: number
+    intent_explanation: string
+    complexity: 'simple' | 'complex'
+    requires_planning: boolean
+    execution_plan: ExecutionPlanStep[]
+    agent_results: AgentResultItem[]
+    selected_agents: string[]
+    operation_scope: string
+    action_proposals: ActionProposal[]
+    approval_required: boolean
+    approval_status: string
+    execution_status: OrchestratorStatus
+    provider: string
+    model: string
+  }
+}

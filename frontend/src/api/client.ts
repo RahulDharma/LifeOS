@@ -1,0 +1,291 @@
+import type {
+  AIChatResponse,
+  AIModelInfo,
+  AIProviderInfo,
+  AuthMeResponse,
+  Business,
+  ConversationDetailResponse,
+  ConversationSummary,
+  DashboardOverviewResponse,
+  HealthResponse,
+  OrchestratorRunResponse,
+  TaskItem,
+  TokenResponse,
+} from '../types/lifeos'
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
+const ACCESS_TOKEN_KEY = 'lifeos_access_token'
+const REFRESH_TOKEN_KEY = 'lifeos_refresh_token'
+const ACTIVE_BUSINESS_KEY = 'lifeos_active_business_id'
+
+let sessionExpiredHandler: (() => void) | null = null
+
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  sessionExpiredHandler = handler
+}
+
+export function getStoredTokens() {
+  return {
+    accessToken: localStorage.getItem(ACCESS_TOKEN_KEY),
+    refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY),
+  }
+}
+
+export function storeTokens(accessToken: string, refreshToken: string) {
+  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken)
+  localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
+}
+
+export function clearSessionStorage() {
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+  localStorage.removeItem(ACTIVE_BUSINESS_KEY)
+}
+
+export function getStoredBusinessId(): string | null {
+  return localStorage.getItem(ACTIVE_BUSINESS_KEY)
+}
+
+export function setStoredBusinessId(businessId: string) {
+  localStorage.setItem(ACTIVE_BUSINESS_KEY, businessId)
+}
+
+async function tryRefreshTokens(): Promise<string | null> {
+  const { refreshToken } = getStoredTokens()
+  if (!refreshToken) return null
+
+  const response = await fetch(`${API_BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+
+  if (!response.ok) {
+    clearSessionStorage()
+    return null
+  }
+
+  const data = (await response.json()) as TokenResponse
+  storeTokens(data.access_token, data.refresh_token)
+  return data.access_token
+}
+
+async function fetchJson<T>(
+  path: string,
+  init?: RequestInit,
+  options: { auth?: boolean; retryOn401?: boolean } = { auth: true, retryOn401: true },
+): Promise<T> {
+  const { accessToken } = getStoredTokens()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  }
+
+  if (options.auth !== false && accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  })
+
+  if (response.status === 401 && options.auth !== false && options.retryOn401 !== false) {
+    const newAccessToken = await tryRefreshTokens()
+    if (newAccessToken) {
+      return fetchJson<T>(path, init, { auth: true, retryOn401: false })
+    }
+    clearSessionStorage()
+    sessionExpiredHandler?.()
+  }
+
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}`
+    try {
+      const errBody = (await response.json()) as { detail?: string }
+      if (errBody?.detail) message = errBody.detail
+    } catch {
+      const text = await response.text().catch(() => '')
+      if (text) message = text
+    }
+    throw new Error(message)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  return response.json() as Promise<T>
+}
+
+export function getHealth(): Promise<HealthResponse> {
+  return fetchJson<HealthResponse>('/health', undefined, { auth: false, retryOn401: false })
+}
+
+export async function login(email: string, password: string): Promise<TokenResponse> {
+  const data = await fetchJson<TokenResponse>(
+    '/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    },
+    { auth: false, retryOn401: false },
+  )
+  storeTokens(data.access_token, data.refresh_token)
+  if (data.businesses[0]?.id) {
+    setStoredBusinessId(data.businesses[0].id)
+  }
+  return data
+}
+
+export async function register(payload: {
+  email: string
+  full_name: string
+  password: string
+  business_name: string
+}): Promise<TokenResponse> {
+  const data = await fetchJson<TokenResponse>(
+    '/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    { auth: false, retryOn401: false },
+  )
+  storeTokens(data.access_token, data.refresh_token)
+  if (data.businesses[0]?.id) {
+    setStoredBusinessId(data.businesses[0].id)
+  }
+  return data
+}
+
+export function getMe(): Promise<AuthMeResponse> {
+  return fetchJson<AuthMeResponse>('/auth/me')
+}
+
+export function listBusinesses(): Promise<Business[]> {
+  return fetchJson<Business[]>('/businesses')
+}
+
+export function createBusiness(payload: {
+  name: string
+  industry?: string
+}): Promise<Business> {
+  return fetchJson<Business>('/businesses', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getDashboardOverview(businessId?: string | null): Promise<DashboardOverviewResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<DashboardOverviewResponse>(`/dashboard/overview${query}`)
+}
+
+export function toggleTask(
+  taskId: string,
+  completed: boolean,
+  businessId?: string | null,
+): Promise<TaskItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<TaskItem>(`/dashboard/tasks/${taskId}${query}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ completed }),
+  })
+}
+
+export function createTask(
+  payload: {
+    title: string
+    priority: 'high' | 'medium' | 'low'
+    due_label?: string
+    category?: string
+  },
+  businessId?: string | null,
+): Promise<TaskItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<TaskItem>(`/dashboard/tasks${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Phase 3: Real AI Intelligence Engine endpoints
+
+export function getAIProviders(): Promise<AIProviderInfo[]> {
+  return fetchJson<AIProviderInfo[]>('/ai/providers')
+}
+
+export function getAIModels(provider?: string): Promise<AIModelInfo[]> {
+  const query = provider ? `?provider=${encodeURIComponent(provider)}` : ''
+  return fetchJson<AIModelInfo[]>(`/ai/models${query}`)
+}
+
+export function sendAIChat(
+  payload: {
+    message: string
+    conversation_id?: string | null
+    provider?: string | null
+    model?: string | null
+  },
+  businessId?: string | null,
+): Promise<AIChatResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<AIChatResponse>(`/ai/chat${query}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      message: payload.message,
+      conversation_id: payload.conversation_id ?? null,
+      provider: payload.provider ?? null,
+      model: payload.model ?? null,
+      stream: false,
+    }),
+  })
+}
+
+export function listConversations(businessId?: string | null): Promise<ConversationSummary[]> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ConversationSummary[]>(`/ai/conversations${query}`)
+}
+
+export function getConversationDetail(
+  conversationId: string,
+  businessId?: string | null,
+): Promise<ConversationDetailResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ConversationDetailResponse>(`/ai/conversations/${conversationId}${query}`)
+}
+
+export function deleteConversation(
+  conversationId: string,
+  businessId?: string | null,
+): Promise<void> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<void>(`/ai/conversations/${conversationId}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+// Phase 4: LangGraph Orchestrator endpoints
+
+export function runOrchestrator(
+  payload: {
+    message: string
+    conversation_id?: string | null
+    provider?: string | null
+    model?: string | null
+  },
+  businessId?: string | null,
+): Promise<OrchestratorRunResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<OrchestratorRunResponse>(`/orchestrator/run${query}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      message: payload.message,
+      conversation_id: payload.conversation_id ?? null,
+      provider: payload.provider ?? null,
+      model: payload.model ?? null,
+    }),
+  })
+}

@@ -1,0 +1,103 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #FFD8B6;
+  --color-on-primary: #4A2800;
+  --color-primary-container: #F2B880;
+  --color-on-primary-container: #2D1600;
+  --color-secondary: #FFB4A1;
+  --color-secondary-container: #7F301B;
+  --color-on-secondary-container: #FFDBD2;
+  --color-tertiary: #BEE4FF;
+  --color-tertiary-container: #9AC9E9;
+  --color-warning: #FFB95F;
+  --color-warning-container: #653E00;
+  --color-on-warning-container: #FFDDB8;
+  --color-error: #FFB4AB;
+  --color-error-container: #93000A;
+  --color-on-error-container: #FFDAD6;
+  --color-surface: #161310;
+  --color-surface-container-lowest: #110D0B;
+  --color-surface-container-low: #1F1B18;
+  --color-surface-container: #231F1C;
+  --color-surface-container-high: #2E2926;
+  --color-surface-bright: #3D3835;
+  --color-on-surface: #EAE1DB;
+  --color-on-surface-variant: #D5C3B6;
+  --color-outline: #9D8E82;
+  --color-outline-variant: #3D332B;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    background-color: #161310;
+    color: #EAE1DB;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background:
+      radial-gradient(ellipse 70% 45% at 75% -5%, rgba(242, 184, 128, 0.08) 0%, transparent 65%),
+      radial-gradient(ellipse 45% 35% at 15% 15%, rgba(127, 48, 27, 0.1) 0%, transparent 60%),
+      #161310;
+    color: #EAE1DB;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Space Grotesk', 'DM Sans', sans-serif;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3D332B;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #50453A;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+  }
+}

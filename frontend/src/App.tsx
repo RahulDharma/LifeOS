@@ -1,0 +1,557 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Activity,
+  AlertCircle,
+  CalendarDays,
+  CheckSquare,
+  Inbox,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react'
+import {
+  clearSessionStorage,
+  createTask,
+  deleteConversation,
+  getAIModels,
+  getAIProviders,
+  getConversationDetail,
+  getDashboardOverview,
+  getHealth,
+  getMe,
+  getStoredBusinessId,
+  getStoredTokens,
+  listConversations,
+  runOrchestrator,
+  setSessionExpiredHandler,
+  setStoredBusinessId,
+  toggleTask,
+} from './api/client'
+import { AssistantPanel } from './components/AssistantPanel'
+import { AuthView } from './components/AuthView'
+import { LandingView } from './components/LandingView'
+import { MetricCard } from './components/MetricCard'
+import {
+  BusinessPulsePanel,
+  EmailsPanel,
+  FollowUpsPanel,
+  MeetingsPanel,
+  RecommendationsPanel,
+  TasksPanel,
+} from './components/OverviewWidgets'
+import { SectionViews } from './components/SectionViews'
+import { Sidebar } from './components/Sidebar'
+import { Topbar } from './components/Topbar'
+import type {
+  AIModelInfo,
+  AIProviderInfo,
+  AuthUser,
+  Business,
+  ChatMessage,
+  ConversationSummary,
+  DashboardOverviewResponse,
+  HealthResponse,
+  NavSectionId,
+  TokenResponse,
+} from './types/lifeos'
+
+const METRIC_ICONS: Record<string, React.ReactNode> = {
+  'open-tasks': <CheckSquare size={16} />,
+  meetings: <CalendarDays size={16} />,
+  emails: <Inbox size={16} />,
+  pulse: <Activity size={16} />,
+}
+
+export default function App() {
+  const [authChecking, setAuthChecking] = useState(true)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [businesses, setBusinesses] = useState<Business[]>([])
+  const [activeBusinessId, setActiveBusinessId] = useState<string | null>(getStoredBusinessId())
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null)
+  const [authScreen, setAuthScreen] = useState<'login' | 'register' | null>(null)
+
+  const [activeSection, setActiveSection] = useState<NavSectionId>('overview')
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [healthError, setHealthError] = useState(false)
+
+  const [overview, setOverview] = useState<DashboardOverviewResponse | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Phase 3: AI Intelligence Engine state
+  const [providers, setProviders] = useState<AIProviderInfo[]>([])
+  const [models, setModels] = useState<AIModelInfo[]>([])
+  const [activeProvider, setActiveProvider] = useState<string>('gemini')
+  const [activeModel, setActiveModel] = useState<string>('gemini-2.5-flash')
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [sending, setSending] = useState(false)
+
+  const handleLogout = useCallback((notice?: string) => {
+    clearSessionStorage()
+    setUser(null)
+    setBusinesses([])
+    setActiveBusinessId(null)
+    setOverview(null)
+    setConversations([])
+    setActiveConversationId(null)
+    setMessages([])
+    setSessionNotice(notice ?? null)
+  }, [])
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      handleLogout('Your session expired. Please sign in again.')
+    })
+    return () => setSessionExpiredHandler(null)
+  }, [handleLogout])
+
+  useEffect(() => {
+    const { accessToken } = getStoredTokens()
+    if (!accessToken) {
+      setAuthChecking(false)
+      return
+    }
+
+    getMe()
+      .then((me) => {
+        setUser(me.user)
+        setBusinesses(me.businesses)
+        const storedId = getStoredBusinessId()
+        const validId =
+          me.businesses.find((b) => b.id === storedId)?.id ?? me.businesses[0]?.id ?? null
+        setActiveBusinessId(validId)
+        if (validId) setStoredBusinessId(validId)
+      })
+      .catch(() => {
+        clearSessionStorage()
+      })
+      .finally(() => setAuthChecking(false))
+  }, [])
+
+  const loadWorkspace = useCallback(async () => {
+    if (!user) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [healthRes, overviewRes, providersRes, modelsRes, convsRes] = await Promise.all([
+        getHealth().catch(() => null),
+        getDashboardOverview(activeBusinessId),
+        getAIProviders().catch(() => []),
+        getAIModels().catch(() => []),
+        listConversations(activeBusinessId).catch(() => []),
+      ])
+      if (healthRes) {
+        setHealth(healthRes)
+        setHealthError(false)
+      } else {
+        setHealthError(true)
+      }
+      setOverview(overviewRes)
+      setProviders(providersRes)
+      setModels(modelsRes)
+      setConversations(convsRes)
+
+      const defaultProv = providersRes.find((p) => p.is_default) ?? providersRes[0]
+      if (defaultProv) {
+        setActiveProvider(defaultProv.id)
+        setActiveModel(defaultProv.default_model)
+      }
+    } catch (err) {
+      setHealthError(true)
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach LifeOS backend. Make sure FastAPI is running on port 8000.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [user, activeBusinessId])
+
+  useEffect(() => {
+    void loadWorkspace()
+  }, [loadWorkspace])
+
+  function handleAuthenticated(auth: TokenResponse) {
+    setSessionNotice(null)
+    setUser(auth.user)
+    setBusinesses(auth.businesses)
+    const firstBizId = auth.businesses[0]?.id ?? null
+    setActiveBusinessId(firstBizId)
+    if (firstBizId) setStoredBusinessId(firstBizId)
+  }
+
+  function handleSelectBusiness(businessId: string) {
+    setActiveBusinessId(businessId)
+    setStoredBusinessId(businessId)
+    setActiveConversationId(null)
+    setMessages([])
+  }
+
+  function handleSelectProvider(providerId: string) {
+    setActiveProvider(providerId)
+    const providerInfo = providers.find((p) => p.id === providerId)
+    if (providerInfo) {
+      setActiveModel(providerInfo.default_model)
+    }
+  }
+
+  function handleNewConversation() {
+    setActiveConversationId(null)
+    setMessages([])
+  }
+
+  async function handleSelectConversation(conversationId: string) {
+    const detail = await getConversationDetail(conversationId, activeBusinessId)
+    setActiveConversationId(detail.conversation.id)
+    setMessages(
+      detail.messages
+        .filter((m) => m.role !== 'system')
+        .map((m) => {
+          const meta = m.metadata_json
+          const hasOrchestration = m.role === 'assistant' && meta?.execution_id
+          return {
+            id: m.id,
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.content,
+            timestamp: new Date(m.created_at).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            orchestrationMeta: hasOrchestration
+              ? {
+                  execution_id: meta!.execution_id!,
+                  intent: meta?.intent ?? 'unknown',
+                  intent_confidence: meta?.intent_confidence ?? 0.8,
+                  intent_explanation: meta?.intent_explanation ?? '',
+                  complexity: meta?.complexity ?? 'simple',
+                  requires_planning: meta?.requires_planning ?? false,
+                  execution_plan: meta?.execution_plan ?? [],
+                  agent_results: meta?.agent_results ?? [],
+                  selected_agents: meta?.selected_agents ?? ['executive_assistant'],
+                  operation_scope: meta?.operation_scope ?? 'response_only',
+                  action_proposals: meta?.action_proposals ?? [],
+                  approval_required: meta?.approval_required ?? false,
+                  approval_status: meta?.approval_status ?? 'not_required',
+                  execution_status:
+                    meta?.execution_status && meta.execution_status !== 'response_only'
+                      ? meta.execution_status
+                      : 'completed',
+                  provider: meta?.provider ?? activeProvider,
+                  model: meta?.model ?? activeModel,
+                }
+              : undefined,
+          }
+        }),
+    )
+  }
+
+  async function handleDeleteConversation(conversationId: string) {
+    await deleteConversation(conversationId, activeBusinessId)
+    setConversations((prev) => prev.filter((c) => c.id !== conversationId))
+    if (activeConversationId === conversationId) {
+      setActiveConversationId(null)
+      setMessages([])
+    }
+  }
+
+  async function handleSendMessage(text: string) {
+    const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: text,
+      timestamp: nowLabel,
+    }
+    setMessages((prev) => [...prev, userMsg])
+    setSending(true)
+
+    try {
+      const res = await runOrchestrator(
+        {
+          message: text,
+          conversation_id: activeConversationId,
+          provider: activeProvider,
+          model: activeModel,
+        },
+        activeBusinessId,
+      )
+      setActiveConversationId(res.conversation_id)
+      const assistantMsg: ChatMessage = {
+        id: res.message_id,
+        role: 'assistant',
+        content: res.final_response,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        orchestrationMeta: {
+          execution_id: res.execution_id,
+          intent: res.intent,
+          intent_confidence: res.intent_confidence,
+          intent_explanation: res.intent_explanation,
+          complexity: res.complexity,
+          requires_planning: res.requires_planning,
+          execution_plan: res.execution_plan,
+          agent_results: res.agent_results ?? [],
+          selected_agents: res.selected_agents,
+          operation_scope: res.operation_scope,
+          action_proposals: res.action_proposals,
+          approval_required: res.approval_required,
+          approval_status: res.approval_status,
+          execution_status: res.execution_status,
+          provider: res.provider,
+          model: res.model,
+        },
+      }
+      setMessages((prev) => [...prev, assistantMsg])
+
+      const updatedConvs = await listConversations(activeBusinessId).catch(() => null)
+      if (updatedConvs) setConversations(updatedConvs)
+    } catch (err) {
+      const errorMsg: ChatMessage = {
+        id: `e-${Date.now()}`,
+        role: 'assistant',
+        content:
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach LifeOS AI Intelligence Engine.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isError: true,
+      }
+      setMessages((prev) => [...prev, errorMsg])
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function handleToggleTask(taskId: string, completed: boolean) {
+    const updated = await toggleTask(taskId, completed, activeBusinessId)
+    setOverview((prev) => {
+      if (!prev) return prev
+      const tasks = prev.tasks.map((t) => (t.id === taskId ? updated : t))
+      const openCount = tasks.filter((t) => !t.completed).length
+      const highCount = tasks.filter((t) => !t.completed && t.priority === 'high').length
+      const metrics = prev.metrics.map((m) =>
+        m.id === 'open-tasks'
+          ? { ...m, value: String(openCount), delta: `${highCount} high priority` }
+          : m,
+      )
+      return { ...prev, tasks, metrics }
+    })
+  }
+
+  async function handleCreateTask(title: string, priority: 'high' | 'medium' | 'low') {
+    const created = await createTask({ title, priority }, activeBusinessId)
+    setOverview((prev) => {
+      if (!prev) return prev
+      const tasks = [created, ...prev.tasks]
+      const openCount = tasks.filter((t) => !t.completed).length
+      const highCount = tasks.filter((t) => !t.completed && t.priority === 'high').length
+      const metrics = prev.metrics.map((m) =>
+        m.id === 'open-tasks'
+          ? { ...m, value: String(openCount), delta: `${highCount} high priority` }
+          : m,
+      )
+      return { ...prev, tasks, metrics }
+    })
+  }
+
+  function handleRunRecommendation(prompt: string) {
+    setActiveSection('overview')
+    void handleSendMessage(prompt)
+  }
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-xs text-outline">
+        Checking LifeOS session…
+      </div>
+    )
+  }
+
+  if (!user) {
+    if (authScreen === null && !sessionNotice) {
+      return (
+        <LandingView
+          onSignIn={() => setAuthScreen('login')}
+          onGetStarted={() => setAuthScreen('register')}
+        />
+      )
+    }
+    return (
+      <AuthView
+        onAuthenticated={handleAuthenticated}
+        sessionNotice={sessionNotice}
+        initialMode={authScreen ?? 'login'}
+        onBackToHome={() => {
+          setSessionNotice(null)
+          setAuthScreen(null)
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="flex min-h-screen text-on-surface">
+      <Sidebar
+        activeSection={activeSection}
+        onSelect={setActiveSection}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+        user={user}
+        businesses={businesses}
+        activeBusinessId={activeBusinessId}
+        onSelectBusiness={handleSelectBusiness}
+        onLogout={() => handleLogout()}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar
+          activeSection={activeSection}
+          health={health}
+          healthError={healthError}
+          userName={user.full_name}
+          onOpenMobileNav={() => setMobileOpen(true)}
+          onQuickJumpAssistant={() => setActiveSection('assistant')}
+        />
+
+        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-8 sm:py-8">
+          {loading ? (
+            <div className="space-y-4 animate-pulse">
+              <div className="h-24 rounded-2xl bg-surface-container-low" />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-28 rounded-xl bg-surface-container-low" />
+                ))}
+              </div>
+              <div className="h-96 rounded-2xl bg-surface-container-low" />
+            </div>
+          ) : error || !overview ? (
+            <div className="rounded-2xl border border-error/30 bg-error-container p-6 text-center">
+              <AlertCircle className="mx-auto text-error" size={26} />
+              <h2 className="mt-3 font-display text-base font-bold text-on-error-container">
+                Could not load LifeOS Workspace
+              </h2>
+              <p className="mt-1 text-xs text-on-error-container/80">{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadWorkspace()}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg border border-error/30 bg-surface-container-high px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-bright"
+              >
+                <RefreshCw size={14} />
+                Retry connection
+              </button>
+            </div>
+          ) : activeSection === 'overview' ? (
+            <div className="space-y-6">
+              <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-primary-container">
+                    <Sparkles size={13} />
+                    <span>{overview.workspace_name}</span>
+                  </div>
+                  <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
+                    {overview.greeting}{' '}
+                    <span className="text-primary-container">Let&apos;s make it count.</span>
+                  </h1>
+                  <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-on-surface-variant sm:text-sm">
+                    {overview.executive_summary}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                  <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 font-mono text-[11px] font-medium text-on-surface-variant">
+                    <CalendarDays size={14} className="text-primary-container" />
+                    <span>{overview.date_label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendMessage('Prepare my daily briefing.')}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary-container px-3.5 py-2 text-xs font-bold text-on-primary-container shadow-[0_6px_20px_rgba(242,184,128,0.22)] transition-all hover:bg-primary"
+                  >
+                    <Sparkles size={14} />
+                    <span>Run Daily Brief</span>
+                  </button>
+                </div>
+              </section>
+
+              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {overview.metrics.map((metric) => (
+                  <MetricCard
+                    key={metric.id}
+                    metric={metric}
+                    icon={METRIC_ICONS[metric.id] ?? <Activity size={16} />}
+                  />
+                ))}
+              </section>
+
+              {/* Stitch Option 1: 7-col Focused AI Command Center + 5-col Agenda & Tasks */}
+              <section className="grid gap-5 xl:grid-cols-12">
+                <div className="xl:col-span-7">
+                  <AssistantPanel
+                    messages={messages}
+                    suggestedPrompts={overview.suggested_prompts}
+                    sending={sending}
+                    activeProvider={activeProvider}
+                    activeModel={activeModel}
+                    conversations={conversations}
+                    activeConversationId={activeConversationId}
+                    onSendMessage={handleSendMessage}
+                    onNewConversation={handleNewConversation}
+                    onSelectConversation={handleSelectConversation}
+                    onDeleteConversation={handleDeleteConversation}
+                  />
+                </div>
+                <div className="space-y-5 xl:col-span-5">
+                  <MeetingsPanel meetings={overview.meetings} />
+                  <TasksPanel
+                    tasks={overview.tasks}
+                    onToggleTask={handleToggleTask}
+                    onCreateTask={handleCreateTask}
+                  />
+                </div>
+              </section>
+
+              {/* Stitch Option 1: 3-col Operational Intelligence Band */}
+              <section className="grid gap-5 lg:grid-cols-3">
+                <EmailsPanel emails={overview.important_emails} />
+                <FollowUpsPanel followups={overview.customer_followups} />
+                <BusinessPulsePanel activity={overview.business_activity} />
+              </section>
+
+              <section>
+                <RecommendationsPanel
+                  recommendations={overview.recommendations}
+                  onRunPrompt={handleRunRecommendation}
+                />
+              </section>
+            </div>
+          ) : (
+            <SectionViews
+              section={activeSection}
+              overview={overview}
+              health={health}
+              messages={messages}
+              sending={sending}
+              providers={providers}
+              models={models}
+              activeProvider={activeProvider}
+              activeModel={activeModel}
+              conversations={conversations}
+              activeConversationId={activeConversationId}
+              onSelectProvider={handleSelectProvider}
+              onSelectModel={setActiveModel}
+              onSendMessage={handleSendMessage}
+              onNewConversation={handleNewConversation}
+              onSelectConversation={handleSelectConversation}
+              onDeleteConversation={handleDeleteConversation}
+              onToggleTask={handleToggleTask}
+              onCreateTask={handleCreateTask}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
