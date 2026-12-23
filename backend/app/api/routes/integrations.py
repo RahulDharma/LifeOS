@@ -13,6 +13,12 @@ from app.integrations.google_calendar_service import (
     get_calendar_event_detail,
     list_calendar_events,
 )
+from app.integrations.google_drive_service import (
+    analyze_drive_document,
+    get_drive_file_content,
+    get_drive_file_metadata,
+    list_drive_files,
+)
 from app.integrations.google_oauth import (
     build_authorization_url,
     disconnect_gmail,
@@ -23,6 +29,11 @@ from app.integrations.google_oauth import (
 from app.integrations.schemas import (
     CalendarEventDetailResponse,
     CalendarEventListResponse,
+    DriveAnalyzeRequest,
+    DriveAnalyzeResponse,
+    DriveFileContentResponse,
+    DriveFileDetailResponse,
+    DriveFileListResponse,
     GmailMessageDetailResponse,
     GmailMessageListResponse,
     GoogleConnectionStatusResponse,
@@ -78,7 +89,12 @@ async def google_callback(
             expires_at=record.expires_at,
         )
 
-    param_key = "calendar" if record.provider == "google_calendar" else "gmail"
+    if record.provider == "google_calendar":
+        param_key = "calendar"
+    elif record.provider == "google_drive":
+        param_key = "drive"
+    else:
+        param_key = "gmail"
     return RedirectResponse(
         url=f"{frontend_url}/?{urlencode({param_key: 'connected', 'email': record.account_email or ''})}"
     )
@@ -222,4 +238,121 @@ async def google_calendar_get_event(
         user_id=current_user.id,
         business_id=business.id,
         event_id=event_id,
+    )
+
+
+# Phase 6 Step 4: Google Drive (Read-Only)
+
+
+@router.get("/google/drive/connect", response_model=GoogleConnectResponse)
+def google_drive_connect(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+) -> GoogleConnectResponse:
+    auth_url, state = build_authorization_url(
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_drive",
+    )
+    return GoogleConnectResponse(authorization_url=auth_url, state=state)
+
+
+@router.get("/google/drive/status", response_model=GoogleConnectionStatusResponse)
+def google_drive_status(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleConnectionStatusResponse:
+    return get_connection_status(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_drive",
+    )
+
+
+@router.delete("/google/drive/disconnect", response_model=GoogleConnectionStatusResponse)
+async def google_drive_disconnect(
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GoogleConnectionStatusResponse:
+    return await disconnect_google_integration(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        provider="google_drive",
+    )
+
+
+@router.get("/google/drive/files", response_model=DriveFileListResponse)
+async def google_drive_list_files(
+    q: str | None = Query(default=None),
+    mime_type: str | None = Query(default=None),
+    folder_id: str | None = Query(default=None),
+    page_size: int = Query(default=20, ge=1, le=50),
+    page_token: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> DriveFileListResponse:
+    return await list_drive_files(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        q=q,
+        mime_type=mime_type,
+        folder_id=folder_id,
+        page_size=page_size,
+        page_token=page_token,
+    )
+
+
+@router.get("/google/drive/files/{file_id}", response_model=DriveFileDetailResponse)
+async def google_drive_get_file(
+    file_id: str,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> DriveFileDetailResponse:
+    return await get_drive_file_metadata(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        file_id=file_id,
+    )
+
+
+@router.get("/google/drive/files/{file_id}/content", response_model=DriveFileContentResponse)
+async def google_drive_get_file_content(
+    file_id: str,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> DriveFileContentResponse:
+    return await get_drive_file_content(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        file_id=file_id,
+    )
+
+
+@router.post("/google/drive/files/{file_id}/analyze", response_model=DriveAnalyzeResponse)
+async def google_drive_analyze_file(
+    file_id: str,
+    payload: DriveAnalyzeRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> DriveAnalyzeResponse:
+    return await analyze_drive_document(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        file_id=file_id,
+        mode=payload.mode,
+        question=payload.question,
+        provider_name=payload.provider,
+        model_name=payload.model,
     )

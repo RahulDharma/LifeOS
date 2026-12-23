@@ -108,6 +108,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search)
     const gmailParam = params.get('gmail')
     const calendarParam = params.get('calendar')
+    const driveParam = params.get('drive')
     if (gmailParam === 'connected') {
       const email = params.get('email')
       setOauthNotice(email ? `Gmail connected: ${email}` : 'Gmail connected successfully.')
@@ -128,6 +129,18 @@ export default function App() {
     } else if (calendarParam === 'error') {
       const reason = params.get('reason') || 'authorization_failed'
       setOauthNotice(`Google Calendar connection failed (${reason}).`)
+      setActiveSection('integrations')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (driveParam === 'connected') {
+      const email = params.get('email')
+      setOauthNotice(
+        email ? `Google Drive connected: ${email}` : 'Google Drive connected successfully.',
+      )
+      setActiveSection('research')
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (driveParam === 'error') {
+      const reason = params.get('reason') || 'authorization_failed'
+      setOauthNotice(`Google Drive connection failed (${reason}).`)
       setActiveSection('integrations')
       window.history.replaceState({}, '', window.location.pathname)
     }

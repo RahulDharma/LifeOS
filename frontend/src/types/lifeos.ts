@@ -454,6 +454,55 @@ export interface ResearchReportResponse {
   created_at?: string | null
 }
 
+export interface DriveFileSummary {
+  id: string
+  name: string
+  mime_type: string
+  is_folder: boolean
+  size_bytes?: number | null
+  modified_time?: string | null
+  web_view_link?: string | null
+  owner_email?: string | null
+  supported_for_analysis: boolean
+}
+
+export interface DriveFileListResponse {
+  files: DriveFileSummary[]
+  next_page_token?: string | null
+}
+
+export interface DriveFileDetailResponse extends DriveFileSummary {
+  description: string
+  parents: string[]
+  created_time?: string | null
+}
+
+export interface DriveFileContentResponse {
+  id: string
+  name: string
+  mime_type: string
+  supported: boolean
+  extracted_text: string
+  char_count: number
+  truncated: boolean
+  unsupported_reason?: string | null
+  web_view_link?: string | null
+}
+
+export interface DriveAnalyzeResponse {
+  file_id: string
+  file_name: string
+  mime_type: string
+  mode: string
+  answer: string
+  key_points: string[]
+  action_items: string[]
+  source_reference: string
+  web_view_link?: string | null
+  provider?: string | null
+  model?: string | null
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'

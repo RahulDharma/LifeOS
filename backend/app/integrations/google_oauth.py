@@ -26,15 +26,18 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GMAIL_PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
 CALENDAR_PRIMARY_URL = "https://www.googleapis.com/calendar/v3/calendars/primary"
+DRIVE_ABOUT_URL = "https://www.googleapis.com/drive/v3/about"
 
-GoogleProviderType = Literal["gmail", "google_calendar"]
+GoogleProviderType = Literal["gmail", "google_calendar", "google_drive"]
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
+DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 PROVIDER_SCOPES: dict[str, list[str]] = {
     "gmail": GMAIL_SCOPES,
     "google_calendar": CALENDAR_SCOPES,
+    "google_drive": DRIVE_SCOPES,
 }
 
 
@@ -132,6 +135,19 @@ async def fetch_calendar_profile_email(access_token: str) -> str | None:
     if resp.status_code >= 400:
         return None
     return resp.json().get("id") or resp.json().get("summary")
+
+
+async def fetch_drive_profile_email(access_token: str) -> str | None:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            DRIVE_ABOUT_URL,
+            params={"fields": "user(emailAddress,displayName)"},
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+    if resp.status_code >= 400:
+        return None
+    user_info = resp.json().get("user") or {}
+    return user_info.get("emailAddress")
 
 
 def save_google_connection(
@@ -234,7 +250,7 @@ async def handle_oauth_callback(
         user_id = UUID(str(state_payload["sub"]))
         business_id = UUID(str(state_payload["biz"]))
         raw_provider = str(state_payload.get("provider", "gmail"))
-        if raw_provider not in ("gmail", "google_calendar"):
+        if raw_provider not in ("gmail", "google_calendar", "google_drive"):
             raise ValueError("Invalid provider")
         provider: GoogleProviderType = raw_provider  # type: ignore[assignment]
     except (jwt.PyJWTError, KeyError, ValueError):
@@ -269,6 +285,8 @@ async def handle_oauth_callback(
     tokens = await exchange_code_for_tokens(code)
     if provider == "google_calendar":
         email = await fetch_calendar_profile_email(tokens["access_token"])
+    elif provider == "google_drive":
+        email = await fetch_drive_profile_email(tokens["access_token"])
     else:
         email = await fetch_gmail_profile_email(tokens["access_token"])
 

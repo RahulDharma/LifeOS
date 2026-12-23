@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.ai.schemas.ai_request import AIProviderGenerateRequest
+from app.ai.schemas.ai_request import AIMessageItem, AIProviderGenerateRequest
 from app.ai.services.provider_manager import provider_manager
 from app.models.research import ResearchReport
 from app.research.citation_service import build_citations
@@ -163,10 +163,11 @@ class ResearchService:
             used_model = resolved_model
             res = await ai_provider.generate(
                 AIProviderGenerateRequest(
-                    prompt=user_prompt,
+                    messages=[AIMessageItem(role="user", content=user_prompt)],
                     system_instruction=system_instruction,
                     model=resolved_model,
                     temperature=0.2,
+                    structured_output=False,
                 )
             )
             raw_text = res.raw_text or ""

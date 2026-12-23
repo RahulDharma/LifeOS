@@ -20,6 +20,7 @@ import type {
 } from '../types/lifeos'
 import { AssistantPanel } from './AssistantPanel'
 import { CalendarSection } from './CalendarSection'
+import { DriveSection } from './DriveSection'
 import { GmailSection } from './GmailSection'
 import { ResearchSection } from './ResearchSection'
 import {
@@ -205,10 +206,11 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Market & Competitor Research"
-            subtitle="Live Tavily web search, source citations, and persisted executive research reports"
+            subtitle="Live Tavily web search, Google Drive document analysis, and persisted executive reports"
             badge="Research Agent"
           />
           <ResearchSection businessId={businessId} />
+          <DriveSection businessId={businessId} showFiles oauthNotice={oauthNotice} />
         </div>
       )
 
@@ -262,6 +264,7 @@ export function SectionViews({
             oauthNotice={oauthNotice}
             onAnalyzePrompt={onSendMessage}
           />
+          <DriveSection businessId={businessId} showFiles={false} oauthNotice={oauthNotice} />
           <div className="grid gap-4 md:grid-cols-3">
             {[
               {

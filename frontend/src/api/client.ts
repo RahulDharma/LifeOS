@@ -9,6 +9,10 @@ import type {
   ConversationDetailResponse,
   ConversationSummary,
   DashboardOverviewResponse,
+  DriveAnalyzeResponse,
+  DriveFileContentResponse,
+  DriveFileDetailResponse,
+  DriveFileListResponse,
   GmailMessageDetailResponse,
   GmailMessageListResponse,
   GoogleConnectionStatusResponse,
@@ -466,5 +470,84 @@ export function getResearchReport(
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<ResearchReportResponse>(
     `/research/reports/${encodeURIComponent(reportId)}${query}`,
+  )
+}
+
+// Phase 6 Step 4: Google Drive API
+
+export function getGoogleDriveStatus(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/drive/status${query}`)
+}
+
+export function connectGoogleDrive(businessId?: string | null): Promise<GoogleConnectResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/drive/connect${query}`)
+}
+
+export function disconnectGoogleDrive(
+  businessId?: string | null,
+): Promise<GoogleConnectionStatusResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GoogleConnectionStatusResponse>(`/integrations/google/drive/disconnect${query}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listGoogleDriveFiles(
+  params: {
+    q?: string
+    mime_type?: string
+    folder_id?: string | null
+    page_size?: number
+    page_token?: string | null
+  },
+  businessId?: string | null,
+): Promise<DriveFileListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (params.q) sp.set('q', params.q)
+  if (params.mime_type) sp.set('mime_type', params.mime_type)
+  if (params.folder_id) sp.set('folder_id', params.folder_id)
+  if (params.page_size) sp.set('page_size', String(params.page_size))
+  if (params.page_token) sp.set('page_token', params.page_token)
+  const qs = sp.toString()
+  return fetchJson<DriveFileListResponse>(`/integrations/google/drive/files${qs ? `?${qs}` : ''}`)
+}
+
+export function getGoogleDriveFileDetail(
+  fileId: string,
+  businessId?: string | null,
+): Promise<DriveFileDetailResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<DriveFileDetailResponse>(
+    `/integrations/google/drive/files/${encodeURIComponent(fileId)}${query}`,
+  )
+}
+
+export function getGoogleDriveFileContent(
+  fileId: string,
+  businessId?: string | null,
+): Promise<DriveFileContentResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<DriveFileContentResponse>(
+    `/integrations/google/drive/files/${encodeURIComponent(fileId)}/content${query}`,
+  )
+}
+
+export function analyzeGoogleDriveFile(
+  fileId: string,
+  payload: { mode: 'summary' | 'insights' | 'tasks' | 'qa'; question?: string },
+  businessId?: string | null,
+): Promise<DriveAnalyzeResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<DriveAnalyzeResponse>(
+    `/integrations/google/drive/files/${encodeURIComponent(fileId)}/analyze${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
   )
 }

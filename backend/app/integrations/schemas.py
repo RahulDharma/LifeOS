@@ -85,3 +85,59 @@ class CalendarEventDetailResponse(GoogleCalendarEventSummary):
     description: str = ""
     organizer_email: str | None = None
     html_link: str | None = None
+
+
+class DriveFileSummary(BaseModel):
+    id: str
+    name: str
+    mime_type: str
+    is_folder: bool = False
+    size_bytes: int | None = None
+    modified_time: str | None = None
+    web_view_link: str | None = None
+    owner_email: str | None = None
+    supported_for_analysis: bool = False
+
+
+class DriveFileListResponse(BaseModel):
+    files: list[DriveFileSummary]
+    next_page_token: str | None = None
+
+
+class DriveFileDetailResponse(DriveFileSummary):
+    description: str = ""
+    parents: list[str] = Field(default_factory=list)
+    created_time: str | None = None
+
+
+class DriveFileContentResponse(BaseModel):
+    id: str
+    name: str
+    mime_type: str
+    supported: bool
+    extracted_text: str = ""
+    char_count: int = 0
+    truncated: bool = False
+    unsupported_reason: str | None = None
+    web_view_link: str | None = None
+
+
+class DriveAnalyzeRequest(BaseModel):
+    question: str | None = Field(default=None, max_length=1000)
+    mode: str = Field(default="summary", pattern="^(summary|insights|tasks|qa)$")
+    provider: str | None = None
+    model: str | None = None
+
+
+class DriveAnalyzeResponse(BaseModel):
+    file_id: str
+    file_name: str
+    mime_type: str
+    mode: str
+    answer: str
+    key_points: list[str] = Field(default_factory=list)
+    action_items: list[str] = Field(default_factory=list)
+    source_reference: str
+    web_view_link: str | None = None
+    provider: str | None = None
+    model: str | None = None

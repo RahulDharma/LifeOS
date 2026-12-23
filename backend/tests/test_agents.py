@@ -359,7 +359,8 @@ def test_bi_metrics_and_missing_data_handling(seeded_users):
 
 def test_research_and_marketing_agents(seeded_users):
     u = seeded_users["a"]
-    res_r = _run_scenario("research", u["token"], u["biz"], "Prepare a competitor analysis.")
+    with patch("app.core.config.settings.tavily_api_key", ""):
+        res_r = _run_scenario("research", u["token"], u["biz"], "Prepare a competitor analysis.")
     assert res_r.status_code == 200
     assert res_r.json()["agent_results"][0]["agent_id"] == "research"
     assert res_r.json()["agent_results"][0]["data"]["live_web_access"] is False
