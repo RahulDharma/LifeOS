@@ -16,6 +16,15 @@ from app.integrations.gmail_send_service import (
     reject_send_approval,
 )
 from app.integrations.gmail_service import get_message_detail, list_messages
+from app.integrations.google_calendar_approval_service import (
+    approve_and_execute_calendar,
+    get_calendar_approval_status,
+    reject_calendar_approval,
+    request_cancel_calendar_approval,
+    request_create_calendar_approval,
+    request_update_calendar_approval,
+    run_ai_schedule_assistant,
+)
 from app.integrations.google_calendar_service import (
     get_calendar_event_detail,
     list_calendar_events,
@@ -34,8 +43,15 @@ from app.integrations.google_oauth import (
     handle_oauth_callback,
 )
 from app.integrations.schemas import (
+    CalendarAIScheduleRequest,
+    CalendarAIScheduleResponse,
+    CalendarApprovalActionPayload,
+    CalendarApprovalResponse,
+    CalendarEventCancelPayload,
+    CalendarEventCreatePayload,
     CalendarEventDetailResponse,
     CalendarEventListResponse,
+    CalendarEventUpdatePayload,
     DriveAnalyzeRequest,
     DriveAnalyzeResponse,
     DriveFileContentResponse,
@@ -242,6 +258,7 @@ def gmail_reject_send(
 
 @router.get("/google/calendar/connect", response_model=GoogleConnectResponse)
 def google_calendar_connect(
+    include_events: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     business: Business = Depends(get_authorized_business),
 ) -> GoogleConnectResponse:
@@ -249,6 +266,7 @@ def google_calendar_connect(
         user_id=current_user.id,
         business_id=business.id,
         provider="google_calendar",
+        include_calendar_events=include_events,
     )
     return GoogleConnectResponse(authorization_url=auth_url, state=state)
 
@@ -316,6 +334,118 @@ async def google_calendar_get_event(
         user_id=current_user.id,
         business_id=business.id,
         event_id=event_id,
+    )
+
+
+@router.post("/google/calendar/ai-schedule", response_model=CalendarAIScheduleResponse)
+async def google_calendar_ai_schedule(
+    payload: CalendarAIScheduleRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarAIScheduleResponse:
+    return await run_ai_schedule_assistant(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        payload=payload,
+    )
+
+
+@router.post("/google/calendar/events/request-create", response_model=CalendarApprovalResponse)
+async def google_calendar_request_create(
+    payload: CalendarEventCreatePayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return await request_create_calendar_approval(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        payload=payload,
+    )
+
+
+@router.post("/google/calendar/events/{event_id}/request-update", response_model=CalendarApprovalResponse)
+async def google_calendar_request_update(
+    event_id: str,
+    payload: CalendarEventUpdatePayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return await request_update_calendar_approval(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        event_id=event_id,
+        payload=payload,
+    )
+
+
+@router.post("/google/calendar/events/{event_id}/request-cancel", response_model=CalendarApprovalResponse)
+async def google_calendar_request_cancel(
+    event_id: str,
+    payload: CalendarEventCancelPayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return await request_cancel_calendar_approval(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        event_id=event_id,
+        send_updates=payload.send_updates,
+        reason=payload.reason,
+    )
+
+
+@router.get("/google/calendar/approvals/{approval_id}", response_model=CalendarApprovalResponse)
+def google_calendar_get_approval(
+    approval_id: UUID,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return get_calendar_approval_status(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        approval_id=approval_id,
+    )
+
+
+@router.post("/google/calendar/approvals/{approval_id}/approve", response_model=CalendarApprovalResponse)
+async def google_calendar_approve_action(
+    approval_id: UUID,
+    payload: CalendarApprovalActionPayload,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return await approve_and_execute_calendar(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        approval_id=approval_id,
+        payload=payload,
+    )
+
+
+@router.post("/google/calendar/approvals/{approval_id}/reject", response_model=CalendarApprovalResponse)
+def google_calendar_reject_action(
+    approval_id: UUID,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CalendarApprovalResponse:
+    return reject_calendar_approval(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        approval_id=approval_id,
     )
 
 

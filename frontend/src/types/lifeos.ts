@@ -414,6 +414,52 @@ export interface CalendarEventDetailResponse extends GoogleCalendarEventSummary 
   description: string
   organizer_email?: string | null
   html_link?: string | null
+  etag?: string | null
+}
+
+export interface CalendarSlotSuggestion {
+  start_time: string
+  end_time: string
+  time_zone: string
+}
+
+export interface CalendarApprovalResponse {
+  approval_id: string
+  operation: string
+  status: string
+  action_hash: string
+  event_id?: string | null
+  title: string
+  start_time?: string | null
+  end_time?: string | null
+  time_zone: string
+  location: string
+  attendees: string[]
+  conflicts: GoogleCalendarEventSummary[]
+  suggested_slots: CalendarSlotSuggestion[]
+  google_event_id?: string | null
+  html_link?: string | null
+  detail?: string | null
+}
+
+export interface CalendarAIScheduleResponse {
+  operation: string
+  summary: string
+  proposed_event?: {
+    title: string
+    description: string
+    start_time: string
+    end_time: string
+    time_zone: string
+    location: string
+    attendees: string[]
+    add_meeting_link?: boolean
+    reminder_minutes?: number | null
+  } | null
+  target_event_id?: string | null
+  missing_fields: string[]
+  conflicts: GoogleCalendarEventSummary[]
+  suggested_slots: CalendarSlotSuggestion[]
 }
 
 export type ResearchCategory =

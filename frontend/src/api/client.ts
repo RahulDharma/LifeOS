@@ -4,6 +4,8 @@ import type {
   AIProviderInfo,
   AuthMeResponse,
   Business,
+  CalendarAIScheduleResponse,
+  CalendarApprovalResponse,
   CalendarEventDetailResponse,
   CalendarEventListResponse,
   ConversationDetailResponse,
@@ -450,9 +452,13 @@ export function getGoogleCalendarStatus(
 
 export function connectGoogleCalendar(
   businessId?: string | null,
+  includeEvents = false,
 ): Promise<GoogleConnectResponse> {
-  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
-  return fetchJson<GoogleConnectResponse>(`/integrations/google/calendar/connect${query}`)
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (includeEvents) sp.set('include_events', 'true')
+  const qs = sp.toString()
+  return fetchJson<GoogleConnectResponse>(`/integrations/google/calendar/connect${qs ? `?${qs}` : ''}`)
 }
 
 export function disconnectGoogleCalendar(
@@ -497,6 +503,107 @@ export function getGoogleCalendarEventDetail(
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<CalendarEventDetailResponse>(
     `/integrations/google/calendar/events/${encodeURIComponent(eventId)}${query}`,
+  )
+}
+
+export function aiScheduleCalendar(
+  payload: { instruction: string; time_zone?: string },
+  businessId?: string | null,
+): Promise<CalendarAIScheduleResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarAIScheduleResponse>(`/integrations/google/calendar/ai-schedule${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function requestCreateCalendarEvent(
+  payload: {
+    title: string
+    description?: string
+    start_time: string
+    end_time: string
+    time_zone?: string
+    location?: string
+    attendees?: string[]
+    add_meeting_link?: boolean
+    reminder_minutes?: number | null
+  },
+  businessId?: string | null,
+): Promise<CalendarApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarApprovalResponse>(
+    `/integrations/google/calendar/events/request-create${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function requestUpdateCalendarEvent(
+  eventId: string,
+  payload: {
+    title?: string
+    description?: string
+    start_time?: string
+    end_time?: string
+    time_zone?: string
+    location?: string
+    attendees?: string[]
+  },
+  businessId?: string | null,
+): Promise<CalendarApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarApprovalResponse>(
+    `/integrations/google/calendar/events/${encodeURIComponent(eventId)}/request-update${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function requestCancelCalendarEvent(
+  eventId: string,
+  payload: { send_updates?: 'all' | 'externalOnly' | 'none'; reason?: string },
+  businessId?: string | null,
+): Promise<CalendarApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarApprovalResponse>(
+    `/integrations/google/calendar/events/${encodeURIComponent(eventId)}/request-cancel${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function approveCalendarAction(
+  approvalId: string,
+  actionHash: string,
+  businessId?: string | null,
+): Promise<CalendarApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarApprovalResponse>(
+    `/integrations/google/calendar/approvals/${encodeURIComponent(approvalId)}/approve${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ action_hash: actionHash }),
+    },
+  )
+}
+
+export function rejectCalendarAction(
+  approvalId: string,
+  businessId?: string | null,
+): Promise<CalendarApprovalResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CalendarApprovalResponse>(
+    `/integrations/google/calendar/approvals/${encodeURIComponent(approvalId)}/reject${query}`,
+    {
+      method: 'POST',
+    },
   )
 }
 

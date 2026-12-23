@@ -36,6 +36,10 @@ GMAIL_SEND_SCOPES = [
     "https://www.googleapis.com/auth/gmail.send",
 ]
 CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
+CALENDAR_EVENTS_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+]
 DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 PROVIDER_SCOPES: dict[str, list[str]] = {
@@ -66,9 +70,15 @@ def build_authorization_url(
     business_id: UUID,
     provider: GoogleProviderType = "gmail",
     include_send: bool = False,
+    include_calendar_events: bool = False,
 ) -> tuple[str, str]:
     _validate_google_oauth_config()
-    scopes = GMAIL_SEND_SCOPES if (provider == "gmail" and include_send) else PROVIDER_SCOPES[provider]
+    if provider == "gmail" and include_send:
+        scopes = GMAIL_SEND_SCOPES
+    elif provider == "google_calendar" and include_calendar_events:
+        scopes = CALENDAR_EVENTS_SCOPES
+    else:
+        scopes = PROVIDER_SCOPES[provider]
     state = create_oauth_state_token(str(user_id), str(business_id), provider=provider)
     params = {
         "client_id": settings.google_client_id.strip(),
