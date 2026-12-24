@@ -3,6 +3,8 @@ import type {
   AIModelInfo,
   AIProviderInfo,
   AuthMeResponse,
+  AutomationApprovalRecord,
+  AutomationExecutionRecord,
   Business,
   CalendarAIScheduleResponse,
   CalendarApprovalResponse,
@@ -11,7 +13,12 @@ import type {
   CommunicationAnalyzeResponse,
   CommunicationBriefingResponse,
   CommunicationListResponse,
+  MeetingAnalysisResponse,
+  MeetingHistoryItem,
+  MeetingPrepResponse,
   UnifiedCommunicationDetail,
+  UpcomingMeetingCard,
+  WorkflowTemplateInfo,
   ConversationDetailResponse,
   ConversationSummary,
   DashboardOverviewResponse,
@@ -790,6 +797,183 @@ export function getCommunicationsBriefing(
 ): Promise<CommunicationBriefingResponse> {
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<CommunicationBriefingResponse>(`/communications/briefing${query}`)
+}
+
+// Phase 7 Step 3: AI Meeting Intelligence API
+
+export function listUpcomingMeetings(
+  businessId?: string | null,
+): Promise<UpcomingMeetingCard[]> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<UpcomingMeetingCard[]>(`/meetings/upcoming${query}`)
+}
+
+export function prepareMeeting(
+  eventId: string,
+  businessId?: string | null,
+): Promise<MeetingPrepResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<MeetingPrepResponse>(`/meetings/${encodeURIComponent(eventId)}/prepare${query}`, {
+    method: 'POST',
+  })
+}
+
+export function analyzeMeetingTranscript(
+  payload: { meeting_title: string; transcript_text: string; event_id?: string | null },
+  businessId?: string | null,
+): Promise<MeetingAnalysisResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<MeetingAnalysisResponse>(`/meetings/analyze${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function uploadMeetingTranscript(
+  file: File,
+  meetingTitle: string,
+  businessId?: string | null,
+): Promise<MeetingAnalysisResponse> {
+  const { accessToken } = getStoredTokens()
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('meeting_title', meetingTitle || file.name)
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  const resp = await fetch(`${API_BASE}/meetings/analyze-upload${query}`, {
+    method: 'POST',
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    body: formData,
+  })
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}))
+    throw new Error(err.detail || `Upload failed (${resp.status})`)
+  }
+  return resp.json() as Promise<MeetingAnalysisResponse>
+}
+
+export function listMeetingHistory(
+  businessId?: string | null,
+): Promise<MeetingHistoryItem[]> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<MeetingHistoryItem[]>(`/meetings/history${query}`)
+}
+
+export function getMeetingSummary(
+  analysisId: string,
+  businessId?: string | null,
+): Promise<MeetingAnalysisResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<MeetingAnalysisResponse>(
+    `/meetings/summaries/${encodeURIComponent(analysisId)}${query}`,
+  )
+}
+
+export function createTaskFromMeetingAction(
+  payload: {
+    analysis_id?: string | null
+    meeting_title: string
+    title: string
+    description?: string
+    owner?: string | null
+    due_label?: string
+    priority?: 'high' | 'medium' | 'low'
+  },
+  businessId?: string | null,
+): Promise<{ task_id: string; title: string }> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<{ task_id: string; title: string }>(`/meetings/action-items/task${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function draftMeetingFollowup(
+  payload: {
+    to?: string[]
+    meeting_title: string
+    summary: string
+    decisions: string[]
+    action_items: string[]
+    unresolved_questions: string[]
+    tone?: 'professional' | 'friendly' | 'concise'
+  },
+  businessId?: string | null,
+): Promise<GmailDraftResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailDraftResponse>(`/meetings/followup-draft${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Phase 7 Step 4: Intelligent Business Automation Engine API
+
+export function listWorkflowTemplates(): Promise<WorkflowTemplateInfo[]> {
+  return fetchJson<WorkflowTemplateInfo[]>('/automations/templates')
+}
+
+export function runAutomationWorkflow(
+  payload: {
+    instruction: string
+    template_id?: string | null
+    execution_mode?: 'sequential' | 'parallel'
+    provider?: string | null
+    model?: string | null
+  },
+  businessId?: string | null,
+): Promise<OrchestratorRunResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<OrchestratorRunResponse>(`/automations/run${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function listAutomationExecutions(
+  businessId?: string | null,
+  limit = 15,
+): Promise<AutomationExecutionRecord[]> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  sp.set('limit', String(limit))
+  return fetchJson<AutomationExecutionRecord[]>(`/automations/executions?${sp.toString()}`)
+}
+
+export function listAutomationApprovals(
+  businessId?: string | null,
+  limit = 20,
+): Promise<AutomationApprovalRecord[]> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  sp.set('limit', String(limit))
+  return fetchJson<AutomationApprovalRecord[]>(`/automations/approvals?${sp.toString()}`)
+}
+
+export function approveAutomationAction(
+  approvalId: string,
+  businessId?: string | null,
+): Promise<{ approval_id: string; status: string; detail: string }> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<{ approval_id: string; status: string; detail: string }>(
+    `/automations/approvals/${encodeURIComponent(approvalId)}/approve${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
+export function rejectAutomationAction(
+  approvalId: string,
+  businessId?: string | null,
+): Promise<{ approval_id: string; status: string; detail: string }> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<{ approval_id: string; status: string; detail: string }>(
+    `/automations/approvals/${encodeURIComponent(approvalId)}/reject${query}`,
+    {
+      method: 'POST',
+    },
+  )
 }
 
 // Phase 6 Step 3: Live Web Research API

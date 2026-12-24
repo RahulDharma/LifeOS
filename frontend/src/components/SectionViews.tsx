@@ -19,10 +19,12 @@ import type {
   NavSectionId,
 } from '../types/lifeos'
 import { AssistantPanel } from './AssistantPanel'
+import { AutomationWorkspace } from './AutomationWorkspace'
 import { CalendarSection } from './CalendarSection'
 import { ContactsSection } from './ContactsSection'
 import { DriveSection } from './DriveSection'
 import { GmailSection } from './GmailSection'
+import { MeetingIntelligenceSection } from './MeetingIntelligenceSection'
 import { ResearchSection } from './ResearchSection'
 import { UnifiedInboxSection } from './UnifiedInboxSection'
 import {
@@ -106,6 +108,11 @@ export function SectionViews({
             onDeleteConversation={onDeleteConversation}
             fullHeight
           />
+          <AutomationWorkspace
+            businessId={businessId}
+            activeProvider={activeProvider}
+            activeModel={activeModel}
+          />
         </div>
       )
 
@@ -142,6 +149,7 @@ export function SectionViews({
             oauthNotice={oauthNotice}
             onAnalyzePrompt={onSendMessage}
           />
+          <MeetingIntelligenceSection businessId={businessId} />
           <div className="grid gap-4 lg:grid-cols-2">
             <MeetingsPanel meetings={overview.meetings} />
             <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-5">

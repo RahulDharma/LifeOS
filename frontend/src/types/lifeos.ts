@@ -599,6 +599,102 @@ export interface CommunicationBriefingResponse {
   partial_errors: string[]
 }
 
+export interface UpcomingMeetingCard {
+  id: string
+  title: string
+  start_time: string
+  end_time: string
+  location: string
+  meet_link?: string | null
+  participants: string[]
+  source: string
+}
+
+export interface MeetingPrepResponse {
+  event_id: string
+  title: string
+  start_time: string
+  end_time: string
+  location: string
+  meet_link?: string | null
+  participants: string[]
+  matched_customers: Record<string, unknown>[]
+  related_emails: Record<string, unknown>[]
+  outstanding_tasks: Record<string, unknown>[]
+  discussion_points: string[]
+  questions_to_ask: string[]
+  objectives: string[]
+  missing_context: string[]
+  ai_generated_brief: string
+}
+
+export interface MeetingActionItem {
+  title: string
+  description: string
+  owner?: string | null
+  due_label: string
+  priority: 'high' | 'medium' | 'low'
+}
+
+export interface MeetingAnalysisResponse {
+  analysis_id: string
+  event_id?: string | null
+  meeting_title: string
+  summary: string
+  discussion_points: string[]
+  decisions: string[]
+  action_items: MeetingActionItem[]
+  unresolved_questions: string[]
+  risks_and_blockers: string[]
+  next_steps: string[]
+  missing_info: string[]
+  created_at: string
+  provider?: string | null
+  model?: string | null
+}
+
+export interface MeetingHistoryItem {
+  analysis_id: string
+  meeting_title: string
+  summary: string
+  decision_count: number
+  action_item_count: number
+  created_at: string
+}
+
+export interface WorkflowTemplateInfo {
+  id: string
+  name: string
+  description: string
+  agents: string[]
+  execution_mode: 'sequential' | 'parallel'
+  default_prompt: string
+}
+
+export interface AutomationApprovalRecord {
+  id: string
+  agent_name: string
+  action_type: string
+  risk_level: string
+  summary: string
+  status: string
+  created_at: string
+  decided_at?: string | null
+}
+
+export interface AutomationExecutionRecord {
+  id: string
+  agent_name: string
+  intent: string
+  status: string
+  selected_agents?: string[] | null
+  approval_status: string
+  input_summary?: string | null
+  output_summary?: string | null
+  duration_ms?: number | null
+  created_at: string
+}
+
 export type ResearchCategory =
   | 'competitor_analysis'
   | 'market_research'
