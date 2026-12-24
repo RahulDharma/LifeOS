@@ -1,25 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertCircle,
+  Bell,
   CalendarDays,
+  CheckCircle2,
+  CheckSquare,
+  Clock,
   Inbox,
   Loader2,
   Mail,
+  PenSquare,
   RefreshCw,
   Search,
+  Send,
   Sparkles,
   UserCheck,
   Users,
 } from 'lucide-react'
 import {
   analyzeCommunication,
+  createReminderFromCommunication,
+  createTaskFromCommunication,
+  draftFollowupFromCommunication,
   getCommunicationDetail,
   getCommunicationsBriefing,
   listCommunications,
+  prioritizeCommunications,
+  requestGmailSendApproval,
 } from '../api/client'
 import type {
   CommunicationAnalyzeResponse,
   CommunicationBriefingResponse,
+  GmailDraftResponse,
   UnifiedCommunicationDetail,
   UnifiedCommunicationItem,
 } from '../types/lifeos'
@@ -41,8 +53,18 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
   const [sourceFilter, setSourceFilter] = useState('')
   const [priorityFilter, setPriorityFilter] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [needsReplyOnly, setNeedsReplyOnly] = useState(false)
+  const [followupDueOnly, setFollowupDueOnly] = useState(false)
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [prioritizing, setPrioritizing] = useState(false)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [followupDraft, setFollowupDraft] = useState<GmailDraftResponse | null>(null)
+  const [followupTone, setFollowupTone] = useState<'professional' | 'friendly' | 'concise'>('professional')
+  const [draftingFollowup, setDraftingFollowup] = useState(false)
+  const [creatingTask, setCreatingTask] = useState(false)
+  const [creatingReminder, setCreatingReminder] = useState(false)
 
   const [items, setItems] = useState<UnifiedCommunicationItem[]>([])
   const [total, setTotal] = useState(0)
@@ -72,6 +94,9 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
           source: sourceFilter || undefined,
           priority: priorityFilter || undefined,
           unread_only: unreadOnly,
+          needs_reply: needsReplyOnly,
+          followup_due: followupDueOnly,
+          overdue_only: overdueOnly,
           q: searchQuery.trim() || undefined,
           page,
           page_size: 15,
@@ -87,7 +112,100 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
     } finally {
       setLoading(false)
     }
-  }, [businessId, tab, sourceFilter, priorityFilter, unreadOnly, searchQuery, page])
+  }, [businessId, tab, sourceFilter, priorityFilter, unreadOnly, needsReplyOnly, followupDueOnly, overdueOnly, searchQuery, page])
+
+  const handleAIPrioritize = async () => {
+    setPrioritizing(true)
+    setError(null)
+    try {
+      const res = await prioritizeCommunications(businessId)
+      setItems(res.items)
+      setTotal(res.total)
+      setHasMore(res.has_more)
+      setActionNotice('AI email prioritization updated.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI prioritization failed')
+    } finally {
+      setPrioritizing(false)
+    }
+  }
+
+  const handleCreateTask = async () => {
+    if (!detail) return
+    setCreatingTask(true)
+    setError(null)
+    try {
+      const res = await createTaskFromCommunication(
+        detail.id,
+        {
+          priority: detail.priority === 'critical' || detail.priority === 'high' ? 'high' : 'medium',
+          due_label: detail.recommended_followup_date || 'Tomorrow',
+        },
+        businessId,
+      )
+      setActionNotice(`Task created: "${res.title}"`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create task')
+    } finally {
+      setCreatingTask(false)
+    }
+  }
+
+  const handleCreateReminder = async () => {
+    if (!detail) return
+    setCreatingReminder(true)
+    setError(null)
+    try {
+      const res = await createReminderFromCommunication(detail.id, {}, businessId)
+      setActionNotice(`Reminder set: "${res.title}"`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not set reminder')
+    } finally {
+      setCreatingReminder(false)
+    }
+  }
+
+  const handleGenerateFollowup = async () => {
+    if (!detail) return
+    setDraftingFollowup(true)
+    setError(null)
+    try {
+      const res = await draftFollowupFromCommunication(
+        detail.id,
+        { tone: followupTone, mode: detail.source === 'gmail' ? 'reply' : 'compose' },
+        businessId,
+      )
+      setFollowupDraft(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to draft follow-up')
+    } finally {
+      setDraftingFollowup(false)
+    }
+  }
+
+  const handleRequestFollowupApproval = async () => {
+    if (!followupDraft || followupDraft.to.length === 0) return
+    setError(null)
+    try {
+      const res = await requestGmailSendApproval(
+        {
+          to: followupDraft.to,
+          cc: followupDraft.cc,
+          bcc: followupDraft.bcc,
+          subject: followupDraft.subject,
+          body: followupDraft.body,
+          thread_id: followupDraft.thread_id,
+          in_reply_to: followupDraft.in_reply_to,
+          references: followupDraft.references,
+        },
+        businessId,
+      )
+      setFollowupDraft(null)
+      setActionNotice(`Send approval requested (ID: ${res.approval_id.slice(0, 8)}…). Review in Gmail Compose to approve.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to request send approval')
+    }
+  }
 
   useEffect(() => {
     void loadList()
@@ -97,6 +215,8 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
     setSelectedId(id)
     setLoadingDetail(true)
     setAnalysis(null)
+    setFollowupDraft(null)
+    setActionNotice(null)
     setError(null)
     try {
       const d = await getCommunicationDetail(id, businessId)
@@ -144,6 +264,13 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
         <div className="flex items-center gap-2 rounded-xl border border-error/30 bg-error-container/20 px-4 py-2.5 text-xs text-error">
           <AlertCircle size={15} className="shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div className="flex items-center gap-2 rounded-xl border border-primary-container/30 bg-primary-container/10 px-4 py-2.5 text-xs text-primary">
+          <CheckCircle2 size={15} className="shrink-0" />
+          <span>{actionNotice}</span>
         </div>
       )}
 
@@ -249,7 +376,62 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
                 : 'border-outline-variant bg-surface-container text-outline'
             }`}
           >
-            Unread / Actionable
+            Unread
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNeedsReplyOnly((v) => !v)
+              setPage(1)
+            }}
+            className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+              needsReplyOnly
+                ? 'border-primary-container bg-primary-container/15 text-primary'
+                : 'border-outline-variant bg-surface-container text-outline'
+            }`}
+          >
+            Needs Reply
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFollowupDueOnly((v) => !v)
+              setPage(1)
+            }}
+            className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+              followupDueOnly
+                ? 'border-primary-container bg-primary-container/15 text-primary'
+                : 'border-outline-variant bg-surface-container text-outline'
+            }`}
+          >
+            Follow-up
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOverdueOnly((v) => !v)
+              setPage(1)
+            }}
+            className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+              overdueOnly
+                ? 'border-error/50 bg-error-container/20 text-error'
+                : 'border-outline-variant bg-surface-container text-outline'
+            }`}
+          >
+            Overdue
+          </button>
+
+          <button
+            type="button"
+            disabled={prioritizing}
+            onClick={() => void handleAIPrioritize()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-container px-3 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+          >
+            {prioritizing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            <span>AI Prioritize</span>
           </button>
 
           <button
@@ -285,12 +467,22 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
                   </ul>
                 </div>
               )}
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-4">
                 <div className="rounded-xl border border-outline-variant/60 bg-surface-container p-3">
-                  <p className="font-semibold text-on-surface">
-                    High Priority ({briefing.important_messages.length})
+                  <p className="font-semibold text-error">
+                    Critical ({briefing.critical_emails.length})
                   </p>
-                  {briefing.important_messages.slice(0, 3).map((m) => (
+                  {briefing.critical_emails.slice(0, 3).map((m) => (
+                    <p key={m.id} className="mt-1 truncate text-[11px] text-on-surface-variant">
+                      • {m.title}
+                    </p>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-outline-variant/60 bg-surface-container p-3">
+                  <p className="font-semibold text-warning">
+                    High Priority ({briefing.high_priority_emails.length})
+                  </p>
+                  {briefing.high_priority_emails.slice(0, 3).map((m) => (
                     <p key={m.id} className="mt-1 truncate text-[11px] text-on-surface-variant">
                       • {m.title}
                     </p>
@@ -298,21 +490,21 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 bg-surface-container p-3">
                   <p className="font-semibold text-on-surface">
-                    Needs Reply ({briefing.messages_requiring_replies.length})
+                    Unanswered Customer ({briefing.unanswered_customer_emails.length})
                   </p>
-                  {briefing.messages_requiring_replies.slice(0, 3).map((m) => (
+                  {briefing.unanswered_customer_emails.slice(0, 3).map((m) => (
                     <p key={m.id} className="mt-1 truncate text-[11px] text-on-surface-variant">
-                      • {m.sender}: {m.title}
+                      • {m.customer?.name || m.sender}
                     </p>
                   ))}
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 bg-surface-container p-3">
-                  <p className="font-semibold text-on-surface">
-                    CRM Follow-ups ({briefing.pending_customer_followups.length})
+                  <p className="font-semibold text-error">
+                    Overdue Follow-ups ({briefing.overdue_followups.length})
                   </p>
-                  {briefing.pending_customer_followups.slice(0, 3).map((m) => (
+                  {briefing.overdue_followups.slice(0, 3).map((m) => (
                     <p key={m.id} className="mt-1 truncate text-[11px] text-on-surface-variant">
-                      • {m.customer?.name || m.sender}
+                      • {m.title}
                     </p>
                   ))}
                 </div>
@@ -366,9 +558,17 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
                         <span>{item.source}</span>
                         {item.thread_count > 1 && <span>({item.thread_count})</span>}
                       </span>
-                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${priorityBadgeClass(item.priority)}`}>
-                        {item.priority}
-                      </span>
+                      <div className="flex items-center gap-1">
+                        {item.waiting_duration && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-surface-container-high px-1.5 py-0.5 text-[10px] text-warning">
+                            <Clock size={9} />
+                            {item.waiting_duration}
+                          </span>
+                        )}
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${priorityBadgeClass(item.priority)}`}>
+                          {item.priority}
+                        </span>
+                      </div>
                     </div>
                     <div className="mt-1 flex items-center gap-1.5">
                       {item.unread && <span className="h-2 w-2 shrink-0 rounded-full bg-primary-container" />}
@@ -437,16 +637,116 @@ export function UnifiedInboxSection({ businessId, onRunPrompt }: UnifiedInboxSec
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => void handleAnalyze()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary-container px-3.5 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
-                >
-                  {analyzing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                  <span>{analyzing ? 'Analyzing...' : 'Analyze with AI'}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={creatingTask}
+                    onClick={() => void handleCreateTask()}
+                    className="inline-flex items-center gap-1 rounded-xl border border-outline-variant bg-surface-container px-3 py-2 text-xs font-medium text-on-surface hover:border-primary-container"
+                  >
+                    <CheckSquare size={12} />
+                    <span>{creatingTask ? 'Saving…' : 'Create Task'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={creatingReminder}
+                    onClick={() => void handleCreateReminder()}
+                    className="inline-flex items-center gap-1 rounded-xl border border-outline-variant bg-surface-container px-3 py-2 text-xs font-medium text-on-surface hover:border-primary-container"
+                  >
+                    <Bell size={12} />
+                    <span>{creatingReminder ? 'Saving…' : 'Set Reminder'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={draftingFollowup}
+                    onClick={() => void handleGenerateFollowup()}
+                    className="inline-flex items-center gap-1 rounded-xl border border-primary-container/30 bg-primary-container/10 px-3 py-2 text-xs font-medium text-primary"
+                  >
+                    <PenSquare size={12} />
+                    <span>{draftingFollowup ? 'Drafting…' : 'Follow-up Draft'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => void handleAnalyze()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary-container px-3.5 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+                  >
+                    {analyzing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                    <span>{analyzing ? 'Analyzing...' : 'Analyze with AI'}</span>
+                  </button>
+                </div>
               </div>
+
+              {detail.priority_reason && (
+                <div className="rounded-xl border border-outline-variant/60 bg-surface-container px-3.5 py-2 text-[11px] text-on-surface-variant">
+                  <strong className="text-primary">
+                    {detail.ai_classified ? 'AI Priority Reason: ' : 'Classification: '}
+                  </strong>
+                  {detail.priority_reason}
+                  {detail.recommended_followup_date && (
+                    <span className="ml-2 text-warning">
+                      · Recommended follow-up: {detail.recommended_followup_date} (AI suggestion)
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {followupDraft && (
+                <div className="space-y-2.5 rounded-xl border border-primary-container/35 bg-surface-container p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-primary">Editable Follow-up Draft</span>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={followupTone}
+                        onChange={(e) => setFollowupTone(e.target.value as 'professional' | 'friendly' | 'concise')}
+                        className="rounded-lg border border-outline-variant bg-surface-container-lowest px-2 py-1 text-[11px] text-on-surface"
+                      >
+                        <option value="professional">Professional</option>
+                        <option value="friendly">Friendly</option>
+                        <option value="concise">Concise</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateFollowup()}
+                        className="rounded-lg border border-outline-variant px-2 py-1 text-[11px] text-primary"
+                      >
+                        Regenerate
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-outline">To: {followupDraft.to.join(', ') || 'No recipient'}</p>
+                  <input
+                    type="text"
+                    value={followupDraft.subject}
+                    onChange={(e) => setFollowupDraft({ ...followupDraft, subject: e.target.value })}
+                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs text-on-surface"
+                  />
+                  <textarea
+                    rows={4}
+                    value={followupDraft.body}
+                    onChange={(e) => setFollowupDraft({ ...followupDraft, body: e.target.value })}
+                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-2.5 text-xs text-on-surface"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFollowupDraft(null)}
+                      className="rounded-lg px-3 py-1.5 text-xs text-outline"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={followupDraft.to.length === 0}
+                      onClick={() => void handleRequestFollowupApproval()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary-container px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                    >
+                      <Send size={12} />
+                      <span>Request Send Approval</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {analysis && (
                 <div className="space-y-2.5 rounded-xl border border-primary-container/30 bg-primary-container/10 p-4 text-xs">

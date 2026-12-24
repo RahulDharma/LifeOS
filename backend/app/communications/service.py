@@ -13,19 +13,32 @@ from app.communications.adapters.base import BaseCommunicationAdapter
 from app.communications.adapters.calendar_adapter import CalendarContextAdapter
 from app.communications.adapters.crm_adapter import CRMCommunicationAdapter
 from app.communications.adapters.gmail_adapter import GmailCommunicationAdapter
+from app.communications.intelligence_service import (
+    ai_prioritize_items,
+    create_reminder_from_communication_record,
+    create_task_from_communication_record,
+    evaluate_unanswered_and_followup,
+)
 from app.communications.schemas import (
     CommunicationAnalyzeResponse,
     CommunicationBriefingResponse,
+    CommunicationFollowupDraftRequest,
     CommunicationListResponse,
     CommunicationPriority,
+    CommunicationReminderCreateRequest,
+    CommunicationReminderResponse,
     CommunicationSummaryResponse,
+    CommunicationTaskCreateRequest,
+    CommunicationTaskResponse,
     CustomerAssociation,
     SourceStatusInfo,
     SuggestedCommunicationAction,
     UnifiedCommunicationDetail,
     UnifiedCommunicationItem,
 )
+from app.integrations.gmail_send_service import generate_email_draft
 from app.integrations.gmail_service import extract_email_addresses
+from app.integrations.schemas import GmailDraftRequest, GmailDraftResponse
 from app.models.crm_bi import Customer
 from app.models.governance import AgentExecutionLog
 from app.research.source_extractor import sanitize_untrusted_text
@@ -76,7 +89,9 @@ class UnifiedCommunicationService:
                         item.priority = "high"
                     break
 
-    def _group_gmail_threads(self, items: list[UnifiedCommunicationItem]) -> list[UnifiedCommunicationItem]:
+    def _group_gmail_threads(
+        self, items: list[UnifiedCommunicationItem]
+    ) -> tuple[list[UnifiedCommunicationItem], dict[str, list[UnifiedCommunicationItem]]]:
         non_gmail = [i for i in items if i.source != "gmail"]
         gmail_items = [i for i in items if i.source == "gmail"]
         by_thread: dict[str, list[UnifiedCommunicationItem]] = {}
@@ -96,7 +111,7 @@ class UnifiedCommunicationService:
                 latest.priority = "high"
             grouped.append(latest)
 
-        return non_gmail + grouped
+        return non_gmail + grouped, by_thread
 
     async def _collect_all(
         self,
@@ -125,8 +140,20 @@ class UnifiedCommunicationService:
         cust_map = self._customer_email_map(db, business_id)
         self._associate_customers(all_items, cust_map)
 
+        thread_map: dict[str, list[UnifiedCommunicationItem]] = {}
         if group_threads:
-            all_items = self._group_gmail_threads(all_items)
+            all_items, thread_map = self._group_gmail_threads(all_items)
+        else:
+            for item in all_items:
+                if item.source == "gmail":
+                    thread_map.setdefault(item.thread_id or item.source_record_id, []).append(item)
+
+        gmail_email = statuses["gmail"].account_email if "gmail" in statuses else None
+        evaluate_unanswered_and_followup(
+            all_items,
+            thread_messages_map=thread_map,
+            user_email=gmail_email,
+        )
 
         return all_items, statuses, partial_errors
 
@@ -139,6 +166,9 @@ class UnifiedCommunicationService:
         source: str | None = None,
         tab: str = "all",
         unread_only: bool = False,
+        needs_reply: bool = False,
+        followup_due: bool = False,
+        overdue_only: bool = False,
         priority: str | None = None,
         q: str | None = None,
         date_from: datetime | None = None,
@@ -168,6 +198,12 @@ class UnifiedCommunicationService:
         # Apply filters
         if unread_only:
             items = [i for i in items if i.unread]
+        if needs_reply:
+            items = [i for i in items if i.needs_reply]
+        if followup_due:
+            items = [i for i in items if i.followup_recommended]
+        if overdue_only:
+            items = [i for i in items if i.overdue_followup]
         if priority:
             items = [i for i in items if i.priority == priority]
         if q and q.strip():
@@ -412,36 +448,174 @@ class UnifiedCommunicationService:
             db, user_id=user_id, business_id=business_id, group_threads=True
         )
         important = [i for i in items if i.priority in ("critical", "high")][:6]
-        need_replies = [i for i in items if i.source == "gmail" and i.unread][:6]
-        crm_followups = [
-            i for i in items if i.source == "crm" and (i.unread or i.priority in ("critical", "high"))
+        critical_emails = [i for i in items if i.source == "gmail" and i.priority == "critical"][:6]
+        high_emails = [i for i in items if i.source == "gmail" and i.priority == "high"][:6]
+        unanswered_customer = [
+            i for i in items if i.source == "gmail" and i.needs_reply and i.customer is not None
         ][:6]
+        need_replies = [i for i in items if i.source == "gmail" and (i.needs_reply or i.unread)][:6]
+        crm_followups = [
+            i for i in items if i.followup_recommended
+        ][:6]
+        overdue = [i for i in items if i.overdue_followup][:6]
         meeting_ctx = [i for i in items if i.source == "calendar_context"][:6]
 
         recommended: list[str] = []
-        if need_replies:
-            recommended.append(f"Review and draft replies for {len(need_replies)} unread Gmail thread(s).")
-        if crm_followups:
-            recommended.append(f"Follow up on {len(crm_followups)} CRM customer interaction(s) with next steps.")
+        if critical_emails:
+            recommended.append(f"Address {len(critical_emails)} critical email(s) immediately.")
+        if unanswered_customer:
+            recommended.append(f"Reply to {len(unanswered_customer)} unanswered customer email(s).")
+        elif need_replies:
+            recommended.append(f"Review and draft replies for {len(need_replies)} pending email(s).")
+        if overdue:
+            recommended.append(f"Resolve {len(overdue)} overdue follow-up(s).")
+        elif crm_followups:
+            recommended.append(f"Follow up on {len(crm_followups)} pending item(s).")
         if meeting_ctx:
             recommended.append(f"Prepare for {len(meeting_ctx)} upcoming meeting(s) in Google Calendar.")
 
         ai_summary = (
-            f"Communication briefing for {business_name}: "
-            f"{len(important)} high-priority item(s), {len(need_replies)} unread email(s) requiring review, "
-            f"{len(crm_followups)} CRM follow-up(s), and {len(meeting_ctx)} upcoming meeting context item(s)."
+            f"Communication report for {business_name}: "
+            f"{len(critical_emails)} critical, {len(high_emails)} high-priority, "
+            f"{len(unanswered_customer)} unanswered customer email(s), and {len(overdue)} overdue follow-up(s)."
         )
 
         return CommunicationBriefingResponse(
             generated_at=datetime.now(timezone.utc),
+            critical_emails=critical_emails,
+            high_priority_emails=high_emails,
+            unanswered_customer_emails=unanswered_customer,
             important_messages=important,
             messages_requiring_replies=need_replies,
             pending_customer_followups=crm_followups,
+            overdue_followups=overdue,
             upcoming_meeting_context=meeting_ctx,
             recommended_actions=recommended,
             ai_generated_summary=ai_summary,
             sources_status=statuses,
             partial_errors=partial_errors,
+        )
+
+    async def prioritize_communications(
+        self,
+        db: Session,
+        *,
+        user_id: UUID,
+        business_id: UUID,
+        business_name: str,
+        provider_name: str | None = None,
+        model_name: str | None = None,
+    ) -> CommunicationListResponse:
+        items, statuses, partial_errors = await self._collect_all(
+            db, user_id=user_id, business_id=business_id, group_threads=True
+        )
+        await ai_prioritize_items(
+            db,
+            user_id=user_id,
+            business_id=business_id,
+            business_name=business_name,
+            items=items,
+            provider_name=provider_name,
+            model_name=model_name,
+        )
+        items.sort(
+            key=lambda x: (_PRIORITY_RANK.get(x.priority, 0), x.timestamp),
+            reverse=True,
+        )
+        return CommunicationListResponse(
+            items=items[:20],
+            total=len(items),
+            page=1,
+            page_size=20,
+            has_more=len(items) > 20,
+            sources_status=statuses,
+            partial_errors=partial_errors,
+        )
+
+    async def create_task_from_communication(
+        self,
+        db: Session,
+        *,
+        user_id: UUID,
+        business_id: UUID,
+        communication_id: str,
+        payload: CommunicationTaskCreateRequest,
+    ) -> CommunicationTaskResponse:
+        detail = await self.get_detail(
+            db, user_id=user_id, business_id=business_id, communication_id=communication_id
+        )
+        title = payload.title or f"Follow up: {detail.title}"
+        return create_task_from_communication_record(
+            db,
+            user_id=user_id,
+            business_id=business_id,
+            communication_id=communication_id,
+            title=title,
+            due_label=payload.due_label,
+            due_at=payload.due_at,
+            priority=payload.priority,
+            customer_id=detail.customer.customer_id if detail.customer else None,
+            thread_id=detail.thread_id,
+        )
+
+    async def create_reminder_from_communication(
+        self,
+        db: Session,
+        *,
+        user_id: UUID,
+        business_id: UUID,
+        communication_id: str,
+        payload: CommunicationReminderCreateRequest,
+    ) -> CommunicationReminderResponse:
+        detail = await self.get_detail(
+            db, user_id=user_id, business_id=business_id, communication_id=communication_id
+        )
+        title = payload.title or f"Follow up: {detail.title}"
+        return create_reminder_from_communication_record(
+            db,
+            user_id=user_id,
+            business_id=business_id,
+            communication_id=communication_id,
+            title=title,
+            remind_at=payload.remind_at,
+            task_id=payload.task_id,
+        )
+
+    async def draft_followup(
+        self,
+        db: Session,
+        *,
+        user_id: UUID,
+        business_id: UUID,
+        business_name: str,
+        user_name: str,
+        communication_id: str,
+        payload: CommunicationFollowupDraftRequest,
+    ) -> GmailDraftResponse:
+        detail = await self.get_detail(
+            db, user_id=user_id, business_id=business_id, communication_id=communication_id
+        )
+        reply_msg_id = detail.source_record_id if detail.source == "gmail" else None
+        to_list = (
+            [detail.customer.email]
+            if detail.customer and detail.customer.email and detail.source != "gmail"
+            else extract_email_addresses(detail.sender)
+        )
+        return await generate_email_draft(
+            db,
+            user_id=user_id,
+            business_id=business_id,
+            business_name=business_name,
+            user_name=user_name,
+            payload=GmailDraftRequest(
+                mode=payload.mode,
+                tone=payload.tone,
+                instruction=payload.instruction,
+                to=to_list,
+                subject=detail.title if detail.source != "gmail" else "",
+                body=payload.body,
+                reply_to_message_id=reply_msg_id,
+            ),
         )
 
 

@@ -684,6 +684,9 @@ export function listCommunications(
     source?: string
     priority?: string
     unread_only?: boolean
+    needs_reply?: boolean
+    followup_due?: boolean
+    overdue_only?: boolean
     q?: string
     sort_by?: 'timestamp' | 'priority'
     page?: number
@@ -697,11 +700,68 @@ export function listCommunications(
   if (params.source) sp.set('source', params.source)
   if (params.priority) sp.set('priority', params.priority)
   if (params.unread_only) sp.set('unread_only', 'true')
+  if (params.needs_reply) sp.set('needs_reply', 'true')
+  if (params.followup_due) sp.set('followup_due', 'true')
+  if (params.overdue_only) sp.set('overdue_only', 'true')
   if (params.q) sp.set('q', params.q)
   if (params.sort_by) sp.set('sort_by', params.sort_by)
   if (params.page) sp.set('page', String(params.page))
   if (params.page_size) sp.set('page_size', String(params.page_size))
   return fetchJson<CommunicationListResponse>(`/communications?${sp.toString()}`)
+}
+
+export function prioritizeCommunications(
+  businessId?: string | null,
+): Promise<CommunicationListResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CommunicationListResponse>(`/communications/prioritize${query}`, {
+    method: 'POST',
+  })
+}
+
+export function createTaskFromCommunication(
+  communicationId: string,
+  payload: { title?: string; due_label?: string; priority?: 'high' | 'medium' | 'low' },
+  businessId?: string | null,
+): Promise<{ task_id: string; title: string }> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<{ task_id: string; title: string }>(
+    `/communications/${encodeURIComponent(communicationId)}/task${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function createReminderFromCommunication(
+  communicationId: string,
+  payload: { title?: string },
+  businessId?: string | null,
+): Promise<{ reminder_id: string; title: string }> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<{ reminder_id: string; title: string }>(
+    `/communications/${encodeURIComponent(communicationId)}/reminder${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export function draftFollowupFromCommunication(
+  communicationId: string,
+  payload: { tone?: 'professional' | 'friendly' | 'concise'; instruction?: string; mode?: 'reply' | 'compose' | 'improve'; body?: string },
+  businessId?: string | null,
+): Promise<GmailDraftResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<GmailDraftResponse>(
+    `/communications/${encodeURIComponent(communicationId)}/followup-draft${query}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
 }
 
 export function getCommunicationDetail(

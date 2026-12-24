@@ -7,12 +7,18 @@ from app.api.deps import get_authorized_business, get_current_user
 from app.communications.schemas import (
     CommunicationAnalyzeResponse,
     CommunicationBriefingResponse,
+    CommunicationFollowupDraftRequest,
     CommunicationListResponse,
+    CommunicationReminderCreateRequest,
+    CommunicationReminderResponse,
     CommunicationSummaryResponse,
+    CommunicationTaskCreateRequest,
+    CommunicationTaskResponse,
     UnifiedCommunicationDetail,
 )
 from app.communications.service import unified_communication_service
 from app.db.session import get_db
+from app.integrations.schemas import GmailDraftResponse
 from app.models.user import Business, User
 
 router = APIRouter(prefix="/communications", tags=["communications"])
@@ -23,6 +29,9 @@ async def list_communications_endpoint(
     source: str | None = Query(default=None),
     tab: str = Query(default="all", pattern="^(all|email|customer)$"),
     unread_only: bool = Query(default=False),
+    needs_reply: bool = Query(default=False),
+    followup_due: bool = Query(default=False),
+    overdue_only: bool = Query(default=False),
     priority: str | None = Query(default=None, pattern="^(critical|high|normal|low)$"),
     q: str | None = Query(default=None, max_length=200),
     date_from: datetime | None = Query(default=None),
@@ -42,6 +51,9 @@ async def list_communications_endpoint(
         source=source,
         tab=tab,
         unread_only=unread_only,
+        needs_reply=needs_reply,
+        followup_due=followup_due,
+        overdue_only=overdue_only,
         priority=priority,
         q=q,
         date_from=date_from,
@@ -96,6 +108,24 @@ async def get_communications_briefing_endpoint(
     )
 
 
+@router.post("/prioritize", response_model=CommunicationListResponse)
+async def prioritize_communications_endpoint(
+    provider: str | None = Query(default=None),
+    model: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CommunicationListResponse:
+    return await unified_communication_service.prioritize_communications(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        business_name=business.name,
+        provider_name=provider,
+        model_name=model,
+    )
+
+
 @router.get("/{communication_id}", response_model=UnifiedCommunicationDetail)
 async def get_communication_detail_endpoint(
     communication_id: str,
@@ -128,4 +158,57 @@ async def analyze_communication_endpoint(
         communication_id=communication_id,
         provider_name=provider,
         model_name=model,
+    )
+
+
+@router.post("/{communication_id}/task", response_model=CommunicationTaskResponse)
+async def create_task_from_communication_endpoint(
+    communication_id: str,
+    payload: CommunicationTaskCreateRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CommunicationTaskResponse:
+    return await unified_communication_service.create_task_from_communication(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        communication_id=communication_id,
+        payload=payload,
+    )
+
+
+@router.post("/{communication_id}/reminder", response_model=CommunicationReminderResponse)
+async def create_reminder_from_communication_endpoint(
+    communication_id: str,
+    payload: CommunicationReminderCreateRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> CommunicationReminderResponse:
+    return await unified_communication_service.create_reminder_from_communication(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        communication_id=communication_id,
+        payload=payload,
+    )
+
+
+@router.post("/{communication_id}/followup-draft", response_model=GmailDraftResponse)
+async def draft_followup_from_communication_endpoint(
+    communication_id: str,
+    payload: CommunicationFollowupDraftRequest,
+    current_user: User = Depends(get_current_user),
+    business: Business = Depends(get_authorized_business),
+    db: Session = Depends(get_db),
+) -> GmailDraftResponse:
+    return await unified_communication_service.draft_followup(
+        db,
+        user_id=current_user.id,
+        business_id=business.id,
+        business_name=business.name,
+        user_name=current_user.full_name,
+        communication_id=communication_id,
+        payload=payload,
     )

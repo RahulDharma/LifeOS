@@ -528,6 +528,14 @@ export interface UnifiedCommunicationItem {
   timestamp: string
   unread: boolean
   priority: CommunicationPriorityType
+  priority_reason?: string
+  ai_classified?: boolean
+  needs_reply?: boolean
+  waiting_duration?: string | null
+  followup_recommended?: boolean
+  recommended_followup_date?: string | null
+  followup_date_is_ai_recommendation?: boolean
+  overdue_followup?: boolean
   customer?: CustomerAssociation | null
   metadata: Record<string, unknown>
 }
@@ -577,9 +585,13 @@ export interface CommunicationAnalyzeResponse {
 
 export interface CommunicationBriefingResponse {
   generated_at: string
+  critical_emails: UnifiedCommunicationItem[]
+  high_priority_emails: UnifiedCommunicationItem[]
+  unanswered_customer_emails: UnifiedCommunicationItem[]
   important_messages: UnifiedCommunicationItem[]
   messages_requiring_replies: UnifiedCommunicationItem[]
   pending_customer_followups: UnifiedCommunicationItem[]
+  overdue_followups: UnifiedCommunicationItem[]
   upcoming_meeting_context: UnifiedCommunicationItem[]
   recommended_actions: string[]
   ai_generated_summary: string
