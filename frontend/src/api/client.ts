@@ -8,6 +8,10 @@ import type {
   CalendarApprovalResponse,
   CalendarEventDetailResponse,
   CalendarEventListResponse,
+  CommunicationAnalyzeResponse,
+  CommunicationBriefingResponse,
+  CommunicationListResponse,
+  UnifiedCommunicationDetail,
   ConversationDetailResponse,
   ConversationSummary,
   DashboardOverviewResponse,
@@ -670,6 +674,62 @@ export function getGoogleContactDetail(
   return fetchJson<GoogleContactDetailResponse>(
     `/integrations/google/contacts/${encodedPath}${query}`,
   )
+}
+
+// Phase 7 Step 1: Unified Communication Inbox API
+
+export function listCommunications(
+  params: {
+    tab?: 'all' | 'email' | 'customer'
+    source?: string
+    priority?: string
+    unread_only?: boolean
+    q?: string
+    sort_by?: 'timestamp' | 'priority'
+    page?: number
+    page_size?: number
+  },
+  businessId?: string | null,
+): Promise<CommunicationListResponse> {
+  const sp = new URLSearchParams()
+  if (businessId) sp.set('business_id', businessId)
+  if (params.tab) sp.set('tab', params.tab)
+  if (params.source) sp.set('source', params.source)
+  if (params.priority) sp.set('priority', params.priority)
+  if (params.unread_only) sp.set('unread_only', 'true')
+  if (params.q) sp.set('q', params.q)
+  if (params.sort_by) sp.set('sort_by', params.sort_by)
+  if (params.page) sp.set('page', String(params.page))
+  if (params.page_size) sp.set('page_size', String(params.page_size))
+  return fetchJson<CommunicationListResponse>(`/communications?${sp.toString()}`)
+}
+
+export function getCommunicationDetail(
+  communicationId: string,
+  businessId?: string | null,
+): Promise<UnifiedCommunicationDetail> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<UnifiedCommunicationDetail>(
+    `/communications/${encodeURIComponent(communicationId)}${query}`,
+  )
+}
+
+export function analyzeCommunication(
+  communicationId: string,
+  businessId?: string | null,
+): Promise<CommunicationAnalyzeResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CommunicationAnalyzeResponse>(
+    `/communications/${encodeURIComponent(communicationId)}/analyze${query}`,
+    { method: 'POST' },
+  )
+}
+
+export function getCommunicationsBriefing(
+  businessId?: string | null,
+): Promise<CommunicationBriefingResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CommunicationBriefingResponse>(`/communications/briefing${query}`)
 }
 
 // Phase 6 Step 3: Live Web Research API

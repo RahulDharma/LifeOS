@@ -24,6 +24,7 @@ import { ContactsSection } from './ContactsSection'
 import { DriveSection } from './DriveSection'
 import { GmailSection } from './GmailSection'
 import { ResearchSection } from './ResearchSection'
+import { UnifiedInboxSection } from './UnifiedInboxSection'
 import {
   BusinessPulsePanel,
   EmailsPanel,
@@ -112,10 +113,11 @@ export function SectionViews({
       return (
         <div className="space-y-4">
           <SectionHeader
-            title="Executive Inbox"
-            subtitle="Read-only Gmail integration & AI triage powered by the Communication Agent"
+            title="Unified Communication Inbox"
+            subtitle="Gmail messages, CRM customer interactions, and calendar meeting context in one view"
             badge="Communication Agent"
           />
+          <UnifiedInboxSection businessId={businessId} onRunPrompt={onSendMessage} />
           <GmailSection
             businessId={businessId}
             showInbox

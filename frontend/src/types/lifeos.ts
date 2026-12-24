@@ -503,6 +503,90 @@ export interface GoogleContactDetailResponse extends GoogleContactSummary {
   addresses: string[]
 }
 
+export type CommunicationSourceType = 'gmail' | 'crm' | 'calendar_context'
+export type CommunicationPriorityType = 'critical' | 'high' | 'normal' | 'low'
+
+export interface CustomerAssociation {
+  customer_id: string
+  name: string
+  email?: string | null
+  company: string
+  stage: string
+}
+
+export interface UnifiedCommunicationItem {
+  id: string
+  source: CommunicationSourceType
+  record_type: 'message' | 'interaction' | 'meeting_context'
+  source_record_id: string
+  thread_id?: string | null
+  thread_count: number
+  sender: string
+  recipient: string
+  title: string
+  preview: string
+  timestamp: string
+  unread: boolean
+  priority: CommunicationPriorityType
+  customer?: CustomerAssociation | null
+  metadata: Record<string, unknown>
+}
+
+export interface UnifiedCommunicationDetail extends UnifiedCommunicationItem {
+  body_text: string
+  body_html?: string | null
+  labels: string[]
+}
+
+export interface SourceStatusInfo {
+  connected: boolean
+  status: string
+  account_email?: string | null
+  error?: string | null
+}
+
+export interface CommunicationListResponse {
+  items: UnifiedCommunicationItem[]
+  total: number
+  page: number
+  page_size: number
+  has_more: boolean
+  sources_status: Record<string, SourceStatusInfo>
+  partial_errors: string[]
+}
+
+export interface CommunicationAnalyzeResponse {
+  communication_id: string
+  source: CommunicationSourceType
+  priority: CommunicationPriorityType
+  summary: string
+  decisions: string[]
+  requests: string[]
+  pending_responses: string[]
+  deadlines: string[]
+  suggested_actions: {
+    action_type: string
+    label: string
+    reason: string
+    requires_approval: boolean
+  }[]
+  ai_generated: boolean
+  provider?: string | null
+  model?: string | null
+}
+
+export interface CommunicationBriefingResponse {
+  generated_at: string
+  important_messages: UnifiedCommunicationItem[]
+  messages_requiring_replies: UnifiedCommunicationItem[]
+  pending_customer_followups: UnifiedCommunicationItem[]
+  upcoming_meeting_context: UnifiedCommunicationItem[]
+  recommended_actions: string[]
+  ai_generated_summary: string
+  sources_status: Record<string, SourceStatusInfo>
+  partial_errors: string[]
+}
+
 export type ResearchCategory =
   | 'competitor_analysis'
   | 'market_research'
