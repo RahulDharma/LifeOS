@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   AlertCircle,
@@ -14,8 +14,10 @@ import {
   deleteConversation,
   getAIModels,
   getAIProviders,
+  getBriefingPreferences,
   getConversationDetail,
   getDashboardOverview,
+  getExecutiveBriefing,
   getGoogleCalendarStatus,
   getHealth,
   getMe,
@@ -24,12 +26,14 @@ import {
   listConversations,
   listGoogleCalendarEvents,
   runOrchestrator,
+  saveBriefingPreferences,
   setSessionExpiredHandler,
   setStoredBusinessId,
   toggleTask,
 } from './api/client'
 import { AssistantPanel } from './components/AssistantPanel'
 import { AuthView } from './components/AuthView'
+import { ExecutiveBriefingPanel } from './components/ExecutiveBriefingPanel'
 import { LandingView } from './components/LandingView'
 import { MetricCard } from './components/MetricCard'
 import {
@@ -43,14 +47,17 @@ import {
 import { SectionViews } from './components/SectionViews'
 import { Sidebar } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
+import { useSpeechSynthesis } from './hooks/useSpeechSynthesis'
 import type {
   AIModelInfo,
   AIProviderInfo,
   AuthUser,
+  BriefingPreferences,
   Business,
   ChatMessage,
   ConversationSummary,
   DashboardOverviewResponse,
+  ExecutiveBriefingResponse,
   HealthResponse,
   NavSectionId,
   TokenResponse,
@@ -92,17 +99,31 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sending, setSending] = useState(false)
 
+  // Daily Executive Briefing & Voice Output state
+  const [briefing, setBriefing] = useState<ExecutiveBriefingResponse | null>(null)
+  const [briefingPrefs, setBriefingPrefs] = useState<BriefingPreferences>({
+    auto_play_on_login: false,
+    voice_name: null,
+    speech_rate: 1.0,
+    briefing_length: 'concise',
+  })
+  const justLoggedInRef = useRef(false)
+  const speech = useSpeechSynthesis()
+
   const handleLogout = useCallback((notice?: string) => {
+    speech.stop()
+    justLoggedInRef.current = false
     clearSessionStorage()
     setUser(null)
     setBusinesses([])
     setActiveBusinessId(null)
     setOverview(null)
+    setBriefing(null)
     setConversations([])
     setActiveConversationId(null)
     setMessages([])
     setSessionNotice(notice ?? null)
-  }, [])
+  }, [speech])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -193,7 +214,7 @@ export default function App() {
     setLoading(true)
     setError(null)
     try {
-      const [healthRes, overviewRes, providersRes, modelsRes, convsRes, calStatus] =
+      const [healthRes, overviewRes, providersRes, modelsRes, convsRes, calStatus, briefingRes, prefsRes] =
         await Promise.all([
           getHealth().catch(() => null),
           getDashboardOverview(activeBusinessId),
@@ -201,6 +222,8 @@ export default function App() {
           getAIModels().catch(() => []),
           listConversations(activeBusinessId).catch(() => []),
           getGoogleCalendarStatus(activeBusinessId).catch(() => null),
+          getExecutiveBriefing(undefined, activeBusinessId).catch(() => null),
+          getBriefingPreferences(activeBusinessId).catch(() => null),
         ])
       if (healthRes) {
         setHealth(healthRes)
@@ -214,7 +237,7 @@ export default function App() {
           { today_only: true, max_results: 8 },
           activeBusinessId,
         ).catch(() => null)
-        if (calEvents && calEvents.events.length > 0) {
+        if (calEvents) {
           mergedOverview = {
             ...overviewRes,
             meetings: calEvents.events.map((ev) => ({
@@ -232,6 +255,26 @@ export default function App() {
         }
       }
       setOverview(mergedOverview)
+      if (briefingRes) setBriefing(briefingRes)
+      if (prefsRes) setBriefingPrefs(prefsRes)
+
+      if (
+        justLoggedInRef.current &&
+        briefingRes &&
+        prefsRes?.auto_play_on_login
+      ) {
+        const sessionKey = `lifeos_briefing_played_${user.id}_${mergedOverview.business_id}`
+        if (sessionStorage.getItem(sessionKey) !== '1') {
+          sessionStorage.setItem(sessionKey, '1')
+          justLoggedInRef.current = false
+          speech.play(briefingRes.spoken_script, {
+            voiceName: prefsRes.voice_name,
+            rate: prefsRes.speech_rate,
+            isAutoPlay: true,
+          })
+        }
+      }
+
       setProviders(providersRes)
       setModels(modelsRes)
       setConversations(convsRes)
@@ -259,12 +302,31 @@ export default function App() {
 
   function handleAuthenticated(auth: TokenResponse) {
     setSessionNotice(null)
+    justLoggedInRef.current = true
+    const firstBizId = auth.businesses[0]?.id ?? null
+    if (firstBizId) {
+      sessionStorage.removeItem(`lifeos_briefing_played_${auth.user.id}_${firstBizId}`)
+    }
     setUser(auth.user)
     setBusinesses(auth.businesses)
-    const firstBizId = auth.businesses[0]?.id ?? null
     setActiveBusinessId(firstBizId)
     if (firstBizId) setStoredBusinessId(firstBizId)
   }
+
+  async function handleSaveBriefingPreferences(nextPrefs: BriefingPreferences) {
+    const saved = await saveBriefingPreferences(nextPrefs, activeBusinessId)
+    setBriefingPrefs(saved)
+    const updatedBriefing = await getExecutiveBriefing(saved.briefing_length, activeBusinessId).catch(
+      () => null,
+    )
+    if (updatedBriefing) setBriefing(updatedBriefing)
+  }
+
+  useEffect(() => {
+    if (activeSection !== 'overview') {
+      speech.stop()
+    }
+  }, [activeSection, speech])
 
   function handleSelectBusiness(businessId: string) {
     setActiveBusinessId(businessId)
@@ -423,7 +485,7 @@ export default function App() {
     })
   }
 
-  async function handleCreateTask(title: string, priority: 'high' | 'medium' | 'low') {
+  async function handleCreateTask(title: string, priority: 'critical' | 'high' | 'normal' | 'medium' | 'low') {
     const created = await createTask({ title, priority }, activeBusinessId)
     setOverview((prev) => {
       if (!prev) return prev
@@ -539,8 +601,7 @@ export default function App() {
                     <span>{overview.workspace_name}</span>
                   </div>
                   <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-on-surface sm:text-[32px] sm:leading-[40px]">
-                    {overview.greeting}{' '}
-                    <span className="text-primary">Let&apos;s make it count.</span>
+                    {overview.greeting}
                   </h1>
                   <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
                     {overview.executive_summary}
@@ -572,6 +633,32 @@ export default function App() {
                   />
                 ))}
               </section>
+
+              <ExecutiveBriefingPanel
+                briefing={briefing}
+                loading={loading}
+                preferences={briefingPrefs}
+                speechStatus={speech.status}
+                speechSupported={speech.isSupported}
+                speechError={speech.error}
+                autoplayBlocked={speech.autoplayBlocked}
+                onPlay={() => {
+                  if (briefing) {
+                    speech.play(briefing.spoken_script, {
+                      voiceName: briefingPrefs.voice_name,
+                      rate: briefingPrefs.speech_rate,
+                    })
+                  }
+                }}
+                onPause={speech.pause}
+                onResume={speech.resume}
+                onStop={speech.stop}
+                onClearSpeechError={speech.clearError}
+                onNavigate={setActiveSection}
+                onAskFollowup={(prompt) => {
+                  void handleSendMessage(prompt)
+                }}
+              />
 
               {/* Stitch Option 1: 7-col Focused AI Command Center + 5-col Agenda & Tasks */}
               <section className="grid gap-5 xl:grid-cols-12">
@@ -637,6 +724,10 @@ export default function App() {
               onDeleteConversation={handleDeleteConversation}
               onToggleTask={handleToggleTask}
               onCreateTask={handleCreateTask}
+              onRefreshOverview={loadWorkspace}
+              briefingPreferences={briefingPrefs}
+              speechVoices={speech.voices}
+              onSaveBriefingPreferences={handleSaveBriefingPreferences}
             />
           )}
         </main>

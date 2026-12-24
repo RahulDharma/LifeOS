@@ -17,6 +17,7 @@ import type {
   MeetingItem,
   RecommendationItem,
   TaskItem,
+  TaskPriority,
 } from '../types/lifeos'
 
 export function MeetingsPanel({ meetings }: { meetings: MeetingItem[] }) {
@@ -78,7 +79,7 @@ export function TasksPanel({
 }: {
   tasks: TaskItem[]
   onToggleTask: (taskId: string, completed: boolean) => Promise<void>
-  onCreateTask: (title: string, priority: 'high' | 'medium' | 'low') => Promise<void>
+  onCreateTask: (title: string, priority: TaskPriority) => Promise<void>
 }) {
   const [newTitle, setNewTitle] = useState('')
   const [adding, setAdding] = useState(false)
@@ -123,7 +124,12 @@ export function TasksPanel({
       </form>
 
       <div className="mt-3 divide-y divide-outline-variant">
-        {tasks.map((task) => (
+        {tasks.length === 0 ? (
+          <p className="py-5 text-center text-xs text-on-surface-variant">
+            No tasks yet. Add a priority task above or ask the AI Assistant to create one.
+          </p>
+        ) : (
+          tasks.map((task) => (
           <button
             key={task.id}
             type="button"
@@ -152,19 +158,22 @@ export function TasksPanel({
                 <span>·</span>
                 <span
                   className={
-                    task.priority === 'high'
-                      ? 'font-semibold text-warning'
-                      : task.priority === 'medium'
-                        ? 'font-medium text-primary'
-                        : 'text-on-surface-variant'
+                    task.priority === 'critical'
+                      ? 'font-semibold text-error'
+                      : task.priority === 'high'
+                        ? 'font-semibold text-warning'
+                        : task.priority === 'normal' || task.priority === 'medium'
+                          ? 'font-medium text-primary'
+                          : 'text-on-surface-variant'
                   }
                 >
-                  {task.priority}
+                  {task.priority === 'medium' ? 'normal' : task.priority}
                 </span>
               </div>
             </div>
           </button>
-        ))}
+          ))
+        )}
       </div>
     </section>
   )
@@ -182,7 +191,12 @@ export function EmailsPanel({ emails }: { emails: EmailItem[] }) {
       </div>
 
       <div className="mt-3 divide-y divide-outline-variant">
-        {emails.map((email) => (
+        {emails.length === 0 ? (
+          <p className="py-5 text-center text-xs text-on-surface-variant">
+            No priority emails to display. Connect Gmail in Integrations to triage your inbox.
+          </p>
+        ) : (
+          emails.map((email) => (
           <div key={email.id} className="py-3 first:pt-1 last:pb-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-on-surface">{email.sender}</span>
@@ -201,7 +215,8 @@ export function EmailsPanel({ emails }: { emails: EmailItem[] }) {
             <div className="mt-0.5 text-xs font-medium text-on-surface">{email.subject}</div>
             <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{email.summary}</p>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </section>
   )
@@ -221,7 +236,13 @@ export function FollowUpsPanel({ followups }: { followups: FollowUpItem[] }) {
       </div>
 
       <div className="mt-3 divide-y divide-outline-variant">
-        {followups.map((item) => (
+        {followups.length === 0 ? (
+          <p className="py-5 text-center text-xs text-on-surface-variant">
+            No customer follow-ups queued. Connect Google Contacts or Gmail to track customer
+            interactions.
+          </p>
+        ) : (
+          followups.map((item) => (
           <div key={item.id} className="py-3 first:pt-1 last:pb-0">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -236,7 +257,8 @@ export function FollowUpsPanel({ followups }: { followups: FollowUpItem[] }) {
             </div>
             <p className="mt-1.5 text-xs text-on-surface-variant">{item.next_step}</p>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </section>
   )
@@ -276,14 +298,20 @@ export function BusinessPulsePanel({ activity }: { activity: BusinessActivitySum
         </div>
       </div>
 
-      <ul className="mt-3.5 space-y-1.5">
-        {activity.highlights.map((item) => (
-          <li key={item} className="flex items-start gap-2 text-xs text-on-surface-variant">
-            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
+      {activity.highlights.length === 0 ? (
+        <p className="mt-3.5 text-xs text-on-surface-variant">
+          No business activity records logged yet for this workspace.
+        </p>
+      ) : (
+        <ul className="mt-3.5 space-y-1.5">
+          {activity.highlights.map((item) => (
+            <li key={item} className="flex items-start gap-2 text-xs text-on-surface-variant">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -308,7 +336,13 @@ export function RecommendationsPanel({
       </div>
 
       <div className="mt-3 divide-y divide-outline-variant">
-        {recommendations.map((rec) => (
+        {recommendations.length === 0 ? (
+          <p className="py-5 text-center text-xs text-on-surface-variant">
+            No recommendations generated yet. Run a Daily Briefing in the AI Assistant to surface
+            prioritized next actions.
+          </p>
+        ) : (
+          recommendations.map((rec) => (
           <div key={rec.id} className="py-3 first:pt-1 last:pb-0">
             <div className="flex items-start justify-between gap-2">
               <div className="text-xs font-semibold text-on-surface">{rec.title}</div>
@@ -328,7 +362,8 @@ export function RecommendationsPanel({
               <ArrowUpRight size={14} />
             </button>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </section>
   )

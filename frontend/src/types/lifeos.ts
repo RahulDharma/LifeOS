@@ -79,13 +79,168 @@ export interface MeetingItem {
   brief: string
 }
 
+export type TaskPriority = 'critical' | 'high' | 'normal' | 'medium' | 'low'
+export type ReminderStatus = 'pending' | 'completed' | 'dismissed'
+
 export interface TaskItem {
   id: string
   title: string
+  description?: string | null
   due_label: string
-  priority: 'high' | 'medium' | 'low'
+  due_at?: string | null
+  priority: TaskPriority
   category: string
   completed: boolean
+  is_overdue?: boolean
+  created_at?: string | null
+  completed_at?: string | null
+}
+
+export interface ReminderItem {
+  id: string
+  title: string
+  remind_at: string
+  status: ReminderStatus
+  task_id?: string | null
+  is_due: boolean
+  created_at?: string | null
+}
+
+export type CustomerStatus = 'active' | 'inactive' | 'archived'
+export type InteractionChannel = 'call' | 'email' | 'meeting' | 'note' | 'other'
+
+export interface CustomerInteractionItem {
+  id: string
+  customer_id: string
+  channel: InteractionChannel | string
+  summary: string
+  next_step?: string | null
+  occurred_at: string
+  created_at?: string | null
+}
+
+export interface CustomerSummary {
+  id: string
+  name: string
+  email?: string | null
+  phone?: string | null
+  company: string
+  stage: string
+  status: CustomerStatus | string
+  notes?: string | null
+  interaction_count: number
+  last_interaction_at?: string | null
+  last_interaction_summary?: string | null
+  next_step?: string | null
+  needs_followup: boolean
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export interface CustomerDetail extends CustomerSummary {
+  interactions: CustomerInteractionItem[]
+}
+
+export interface CustomerInsights {
+  customer_id: string
+  insights_available: boolean
+  summary: string
+  suggested_next_steps: string[]
+  is_ai_generated: boolean
+}
+
+export type ActivityType = 'revenue' | 'expense' | 'operation'
+
+export interface BusinessActivityItem {
+  id: string
+  activity_type: ActivityType | string
+  title: string
+  amount: number
+  currency: string
+  category: string
+  notes?: string | null
+  recorded_at: string
+  created_at?: string | null
+}
+
+export interface MonthlyBreakdownItem {
+  month: string
+  revenue: number
+  expenses: number
+  net: number
+}
+
+export interface CategoryBreakdownItem {
+  category: string
+  activity_type: string
+  total: number
+  count: number
+}
+
+export interface BusinessSummary {
+  currency: string
+  activity_count: number
+  has_data: boolean
+  total_revenue: number
+  total_expenses: number
+  net_balance: number
+  current_month_revenue: number
+  current_month_expenses: number
+  previous_month_revenue: number
+  previous_month_expenses: number
+  has_prior_month_data: boolean
+  monthly_breakdown: MonthlyBreakdownItem[]
+  category_breakdown: CategoryBreakdownItem[]
+  recent_activities: BusinessActivityItem[]
+  insufficient_data_note?: string | null
+}
+
+export interface BIAnalyzeResponse {
+  calculated_facts: Record<string, unknown>
+  ai_interpretation: string
+  is_ai_generated: boolean
+}
+
+export type BriefingLength = 'concise' | 'detailed'
+
+export interface BriefingPreferences {
+  auto_play_on_login: boolean
+  voice_name: string | null
+  speech_rate: number
+  briefing_length: BriefingLength
+}
+
+export interface BriefingPriorityItem {
+  rank: number
+  category: string
+  title: string
+  detail: string
+  target_section: NavSectionId
+}
+
+export interface ExecutiveBriefingResponse {
+  greeting: string
+  date_label: string
+  business_id: string
+  workspace_name: string
+  briefing_length: BriefingLength
+  spoken_script: string
+  summary_points: string[]
+  priorities: BriefingPriorityItem[]
+  counts: {
+    pending_tasks: number
+    overdue_tasks: number
+    unread_emails: number
+    upcoming_meetings: number
+    customer_followups: number
+    due_reminders: number
+    upcoming_reminders: number
+  }
+  integrations: {
+    gmail_connected: boolean
+    calendar_connected: boolean
+  }
+  financial_note?: string | null
 }
 
 export interface EmailItem {

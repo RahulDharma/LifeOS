@@ -7,11 +7,14 @@ import {
   Loader2,
   MessageSquarePlus,
   Mic,
+  MicOff,
   Send,
   ShieldAlert,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react'
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
 import type { ChatMessage, ConversationSummary, OrchestratorStatus } from '../types/lifeos'
 import { FormattedMessage } from './FormattedMessage'
 
@@ -81,11 +84,17 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const [input, setInput] = useState('')
   const [showHistory, setShowHistory] = useState(false)
+  const voice = useSpeechRecognition((transcript) => {
+    setInput(transcript)
+  })
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = input.trim()
     if (!trimmed || sending) return
+    if (voice.isListening || voice.isInitializing) {
+      voice.stop()
+    }
     setInput('')
     await onSendMessage(trimmed)
   }
@@ -196,11 +205,11 @@ export function AssistantPanel({
               </div>
             </div>
             <h4 className="mt-4 font-display text-base font-semibold text-on-surface">
-              What can I take off your plate?
+              Executive AI Command Center
             </h4>
             <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-on-surface-variant">
-              LifeOS classifies your intent, builds an execution plan for complex tasks, dispatches
-              specialized agents, and gates sensitive actions for your approval.
+              Request a daily briefing, email triage, meeting preparation, or multi-agent workflow.
+              External actions are always held for your explicit approval.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {suggestedPrompts.map((prompt) => (
@@ -408,6 +417,42 @@ export function AssistantPanel({
           </div>
         )}
 
+        {voice.isListening && (
+          <div
+            role="status"
+            className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-primary/25 bg-secondary-container/60 px-3 py-1.5 text-xs text-on-secondary-container"
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-error" aria-hidden="true" />
+              Listening… speak now (edit before sending, or click mic to stop)
+            </span>
+            <button
+              type="button"
+              onClick={voice.stop}
+              className="font-semibold text-primary hover:underline"
+            >
+              Stop
+            </button>
+          </div>
+        )}
+
+        {voice.error && (
+          <div
+            role="alert"
+            className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-error/30 bg-error-container px-3 py-1.5 text-xs text-on-error-container"
+          >
+            <span>{voice.error}</span>
+            <button
+              type="button"
+              onClick={voice.clearError}
+              aria-label="Dismiss voice error"
+              className="shrink-0"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
         <form
           onSubmit={handleSubmit}
           className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-container-lowest p-1.5 focus-within:border-primary-container"
@@ -420,11 +465,36 @@ export function AssistantPanel({
           />
           <button
             type="button"
-            title="Voice input (scheduled for Phase 8)"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface"
-            aria-label="Voice input"
+            disabled={voice.isInitializing || sending}
+            onClick={() => {
+              if (voice.isListening) {
+                voice.stop()
+              } else {
+                voice.start(input)
+              }
+            }}
+            aria-pressed={voice.isListening}
+            title={
+              !voice.isSupported
+                ? 'Speech recognition is not supported in this browser'
+                : voice.isListening
+                  ? 'Stop voice input'
+                  : 'Start voice input'
+            }
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-45 ${
+              voice.isListening
+                ? 'bg-error-container text-error'
+                : 'bg-surface-container-low text-on-surface-variant hover:text-primary'
+            }`}
+            aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'}
           >
-            <Mic size={15} />
+            {voice.isInitializing ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : voice.isListening ? (
+              <MicOff size={15} />
+            ) : (
+              <Mic size={15} />
+            )}
           </button>
           <button
             type="submit"

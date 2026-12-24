@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   connectGoogleContacts,
+  createCustomer,
   disconnectGoogleContacts,
   getGoogleContactDetail,
   getGoogleContactsStatus,
@@ -55,6 +56,9 @@ export function ContactsSection({
   const [selectedResource, setSelectedResource] = useState<string | null>(null)
   const [detail, setDetail] = useState<GoogleContactDetailResponse | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [confirmImport, setConfirmImport] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importNotice, setImportNotice] = useState<string | null>(null)
 
   const loadContacts = useCallback(
     async (opts: { pageToken?: string | null; append?: boolean } = {}) => {
@@ -404,7 +408,7 @@ export function ContactsSection({
                     </div>
                   </div>
 
-                  {detail.crm_matches.length > 0 && (
+                  {detail.crm_matches.length > 0 ? (
                     <div className="rounded-xl border border-primary-container/30 bg-primary-container/10 p-4 text-xs">
                       <div className="mb-2 flex items-center gap-1.5 font-bold text-primary">
                         <UserCheck size={14} />
@@ -428,6 +432,70 @@ export function ContactsSection({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-on-surface-variant">
+                          No existing CRM customer matched this contact.
+                        </span>
+                        {confirmImport ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={importing}
+                              onClick={async () => {
+                                setImporting(true)
+                                setError(null)
+                                setImportNotice(null)
+                                try {
+                                  await createCustomer(
+                                    {
+                                      name: detail.display_name,
+                                      email: detail.emails[0] ?? null,
+                                      phone: detail.phones[0] ?? null,
+                                      company: detail.organization || '',
+                                      stage: 'Lead',
+                                      status: 'active',
+                                    },
+                                    businessId,
+                                  )
+                                  setConfirmImport(false)
+                                  setImportNotice(`Imported "${detail.display_name}" into CRM.`)
+                                  await handleSelectContact(detail.resource_name)
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error ? err.message : 'Failed to import contact',
+                                  )
+                                } finally {
+                                  setImporting(false)
+                                }
+                              }}
+                              className="rounded-lg bg-primary px-3 py-1 font-semibold text-on-primary hover:bg-primary-container disabled:opacity-50"
+                            >
+                              {importing ? 'Importing…' : 'Confirm Import'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmImport(false)}
+                              className="text-on-surface-variant hover:text-on-surface"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmImport(true)}
+                            className="rounded-lg bg-secondary-container px-3 py-1.5 font-medium text-on-secondary-container hover:bg-surface-container-high"
+                          >
+                            Import to CRM
+                          </button>
+                        )}
+                      </div>
+                      {importNotice && (
+                        <p className="mt-2 font-medium text-success">{importNotice}</p>
+                      )}
                     </div>
                   )}
 

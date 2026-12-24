@@ -29,7 +29,7 @@ export interface NavItemConfig {
 export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'assistant', label: 'AI Assistant', icon: Bot, dot: true },
-  { id: 'inbox', label: 'Inbox', icon: Inbox, badge: '2' },
+  { id: 'inbox', label: 'Inbox', icon: Inbox },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'customers', label: 'Customers', icon: Users },

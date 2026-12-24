@@ -151,30 +151,30 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
                 </button>
               </div>
 
-              {/* Executive Proof Strip */}
+              {/* Platform Architecture Summary */}
               <div className="grid grid-cols-3 gap-4 border-t border-outline-variant pt-6">
                 <div>
                   <div className="font-display tabular-nums text-lg font-bold text-on-surface sm:text-xl">
-                    11.5 hrs
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-outline">
-                    Weekly founder time reclaimed
-                  </div>
-                </div>
-                <div>
-                  <div className="font-display tabular-nums text-lg font-bold text-primary-container sm:text-xl">
                     7 Agents
                   </div>
-                  <div className="mt-0.5 text-[11px] text-outline">
+                  <div className="mt-0.5 text-xs text-on-surface-variant">
                     Exec, Comms, Cal, CRM, BI, Research, Mktg
                   </div>
                 </div>
                 <div>
-                  <div className="font-display tabular-nums text-lg font-bold text-on-surface sm:text-xl">
-                    100%
+                  <div className="font-display tabular-nums text-lg font-bold text-primary sm:text-xl">
+                    Approval-Gated
                   </div>
-                  <div className="mt-0.5 text-[11px] text-outline">
-                    Human-approved external actions
+                  <div className="mt-0.5 text-xs text-on-surface-variant">
+                    Human sign-off before external actions
+                  </div>
+                </div>
+                <div>
+                  <div className="font-display tabular-nums text-lg font-bold text-on-surface sm:text-xl">
+                    MySQL 8 + JWT
+                  </div>
+                  <div className="mt-0.5 text-xs text-on-surface-variant">
+                    Multi-business data isolation
                   </div>
                 </div>
               </div>
@@ -183,9 +183,9 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
             {/* Hero 3D AI Core Showcase (5 cols) */}
             <div className="animate-fade-up lg:col-span-5">
               <div className="flex flex-col gap-4 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 shadow-md">
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="font-semibold text-primary-container">LIFEOS CORE · V4.2</span>
-                  <span className="tabular-nums text-on-surface-variant">99.98% UPTIME</span>
+                <div className="flex items-center justify-between font-mono text-xs">
+                  <span className="font-semibold text-primary">LIFEOS ORCHESTRATOR</span>
+                  <span className="text-on-surface-variant">APPROVAL GUARD ACTIVE</span>
                 </div>
 
                 <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface">
@@ -242,10 +242,10 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
                 </div>
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-container p-3">
                   <span className="text-xs font-semibold text-on-warning-container">
-                    Northstar Renewal ($42K)
+                    External Send Approval Required
                   </span>
-                  <span className="rounded-md bg-primary-container px-2.5 py-1 text-[11px] font-bold text-on-primary-container">
-                    Approve
+                  <span className="rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-on-primary">
+                    Review &amp; Approve
                   </span>
                 </div>
               </article>
@@ -253,22 +253,20 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
               {/* Card 2: Protected Deep Work (4 cols) */}
               <article className="flex flex-col justify-between gap-5 rounded-2xl border border-outline-variant bg-surface-container-low p-6 lg:col-span-4">
                 <div className="space-y-3">
-                  <div className="grid h-9 w-9 place-items-center rounded-lg border border-outline-variant bg-surface-container-high text-primary-container">
+                  <div className="grid h-9 w-9 place-items-center rounded-lg border border-outline-variant bg-surface-container-high text-primary">
                     <Calendar size={18} />
                   </div>
                   <h3 className="font-display text-base font-bold text-on-surface">
-                    Protected Deep Work
+                    Calendar &amp; Meeting Briefs
                   </h3>
                   <p className="text-xs leading-relaxed text-on-surface-variant">
-                    Automatically detects calendar conflicts, clears focus blocks, and attaches
-                    AI-generated meeting briefs before every call.
+                    Detects overlapping calendar events, surfaces scheduling conflicts, and prepares
+                    AI meeting briefs from connected context.
                   </p>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-outline-variant bg-surface-container p-3">
-                  <span className="text-xs text-on-surface">Board &amp; Investor Prep</span>
-                  <span className="font-mono text-[11px] tabular-nums text-primary">
-                    90m Cleared
-                  </span>
+                  <span className="text-xs text-on-surface">Google Calendar + Meet</span>
+                  <span className="font-mono text-xs text-primary">Conflict Check</span>
                 </div>
               </article>
 
@@ -283,15 +281,15 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
                   </div>
                   <h3 className="font-display text-base font-bold text-on-surface">Multi-Entity</h3>
                   <p className="text-xs leading-relaxed text-on-surface-variant">
-                    Switch cleanly between operating companies with isolated memory and KPIs.
+                    Switch cleanly between operating companies with isolated permissions and records.
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <div className="rounded-lg border border-primary-container bg-surface-container px-3 py-1.5 text-[11px] font-semibold text-primary">
-                    Primary Holdings · Active
+                  <div className="rounded-lg border border-primary bg-surface-container px-3 py-1.5 text-xs font-semibold text-primary">
+                    Scoped Per Business
                   </div>
-                  <div className="rounded-lg border border-outline-variant bg-surface-container px-3 py-1.5 text-[11px] text-on-surface-variant">
-                    Venture Studio
+                  <div className="rounded-lg border border-outline-variant bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant">
+                    Encrypted OAuth Tokens
                   </div>
                 </div>
               </article>

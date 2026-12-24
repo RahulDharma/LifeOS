@@ -1,11 +1,18 @@
 import type {
+  ActivityType,
   AIChatResponse,
   AIModelInfo,
   AIProviderInfo,
   AuthMeResponse,
   AutomationApprovalRecord,
   AutomationExecutionRecord,
+  BIAnalyzeResponse,
+  BriefingLength,
+  BriefingPreferences,
   Business,
+  BusinessActivityItem,
+  BusinessSummary,
+  ExecutiveBriefingResponse,
   CalendarAIScheduleResponse,
   CalendarApprovalResponse,
   CalendarEventDetailResponse,
@@ -21,6 +28,11 @@ import type {
   WorkflowTemplateInfo,
   ConversationDetailResponse,
   ConversationSummary,
+  CustomerDetail,
+  CustomerInsights,
+  CustomerInteractionItem,
+  CustomerStatus,
+  CustomerSummary,
   DashboardOverviewResponse,
   DriveAnalyzeResponse,
   DriveFileContentResponse,
@@ -36,10 +48,13 @@ import type {
   GoogleConnectResponse,
   HealthResponse,
   OrchestratorRunResponse,
+  ReminderItem,
+  ReminderStatus,
   ResearchCategory,
   ResearchReportResponse,
   SearchResponse,
   TaskItem,
+  TaskPriority,
   TokenResponse,
 } from '../types/lifeos'
 
@@ -213,6 +228,19 @@ export function getDashboardOverview(businessId?: string | null): Promise<Dashbo
   return fetchJson<DashboardOverviewResponse>(`/dashboard/overview${query}`)
 }
 
+export function listTasks(
+  params: { status?: 'all' | 'pending' | 'completed' | 'overdue'; q?: string; sort_by?: 'priority' | 'due_date' | 'created' } = {},
+  businessId?: string | null,
+): Promise<TaskItem[]> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (params.status) qs.set('status', params.status)
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+  if (params.sort_by) qs.set('sort_by', params.sort_by)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<TaskItem[]>(`/dashboard/tasks${query}`)
+}
+
 export function toggleTask(
   taskId: string,
   completed: boolean,
@@ -228,8 +256,10 @@ export function toggleTask(
 export function createTask(
   payload: {
     title: string
-    priority: 'high' | 'medium' | 'low'
+    description?: string | null
+    priority: TaskPriority
     due_label?: string
+    due_at?: string | null
     category?: string
   },
   businessId?: string | null,
@@ -237,6 +267,302 @@ export function createTask(
   const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
   return fetchJson<TaskItem>(`/dashboard/tasks${query}`, {
     method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateTask(
+  taskId: string,
+  payload: {
+    title?: string
+    description?: string | null
+    priority?: TaskPriority
+    due_label?: string
+    due_at?: string | null
+    clear_due_at?: boolean
+    category?: string
+    completed?: boolean
+  },
+  businessId?: string | null,
+): Promise<TaskItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<TaskItem>(`/dashboard/tasks/${taskId}${query}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteTask(taskId: string, businessId?: string | null): Promise<void> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<void>(`/dashboard/tasks/${taskId}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listReminders(
+  statusFilter: 'all' | 'upcoming' | 'due' | 'completed' | 'dismissed' = 'all',
+  businessId?: string | null,
+): Promise<ReminderItem[]> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (statusFilter !== 'all') qs.set('status', statusFilter)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<ReminderItem[]>(`/dashboard/reminders${query}`)
+}
+
+export function createReminder(
+  payload: { title: string; remind_at: string; task_id?: string | null },
+  businessId?: string | null,
+): Promise<ReminderItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ReminderItem>(`/dashboard/reminders${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateReminder(
+  reminderId: string,
+  payload: {
+    title?: string
+    remind_at?: string
+    status?: ReminderStatus
+    task_id?: string | null
+  },
+  businessId?: string | null,
+): Promise<ReminderItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<ReminderItem>(`/dashboard/reminders/${reminderId}${query}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteReminder(reminderId: string, businessId?: string | null): Promise<void> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<void>(`/dashboard/reminders/${reminderId}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+// Phase 8 Step 3: CRM Customer Management endpoints
+
+export function listCustomers(
+  params: { q?: string; status?: 'all' | CustomerStatus; sort_by?: 'created' | 'name' } = {},
+  businessId?: string | null,
+): Promise<CustomerSummary[]> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+  if (params.status && params.status !== 'all') qs.set('status', params.status)
+  if (params.sort_by) qs.set('sort_by', params.sort_by)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<CustomerSummary[]>(`/customers${query}`)
+}
+
+export function createCustomer(
+  payload: {
+    name: string
+    email?: string | null
+    phone?: string | null
+    company?: string
+    stage?: string
+    status?: CustomerStatus
+    notes?: string | null
+  },
+  businessId?: string | null,
+): Promise<CustomerSummary> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CustomerSummary>(`/customers${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getCustomerDetail(
+  customerId: string,
+  businessId?: string | null,
+): Promise<CustomerDetail> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CustomerDetail>(`/customers/${customerId}${query}`)
+}
+
+export function updateCustomer(
+  customerId: string,
+  payload: {
+    name?: string
+    email?: string | null
+    clear_email?: boolean
+    phone?: string | null
+    company?: string
+    stage?: string
+    status?: CustomerStatus
+    notes?: string | null
+  },
+  businessId?: string | null,
+): Promise<CustomerSummary> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CustomerSummary>(`/customers/${customerId}${query}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteCustomer(customerId: string, businessId?: string | null): Promise<void> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<void>(`/customers/${customerId}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+export function createCustomerInteraction(
+  customerId: string,
+  payload: {
+    channel: string
+    summary: string
+    next_step?: string | null
+    occurred_at?: string | null
+  },
+  businessId?: string | null,
+): Promise<CustomerInteractionItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CustomerInteractionItem>(`/customers/${customerId}/interactions${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getCustomerInsights(
+  customerId: string,
+  businessId?: string | null,
+): Promise<CustomerInsights> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<CustomerInsights>(`/customers/${customerId}/insights${query}`, {
+    method: 'POST',
+  })
+}
+
+// Phase 8 Step 4: Business Intelligence & Financial Management endpoints
+
+export function listBIActivities(
+  params: {
+    activity_type?: string
+    category?: string
+    q?: string
+    start_date?: string
+    end_date?: string
+    sort_by?: 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc'
+  } = {},
+  businessId?: string | null,
+): Promise<BusinessActivityItem[]> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (params.activity_type && params.activity_type !== 'all') qs.set('activity_type', params.activity_type)
+  if (params.category && params.category !== 'all') qs.set('category', params.category)
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+  if (params.start_date) qs.set('start_date', params.start_date)
+  if (params.end_date) qs.set('end_date', params.end_date)
+  if (params.sort_by) qs.set('sort_by', params.sort_by)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<BusinessActivityItem[]>(`/bi/activities${query}`)
+}
+
+export function createBIActivity(
+  payload: {
+    activity_type: ActivityType
+    title: string
+    amount: number
+    currency: string
+    category: string
+    notes?: string | null
+    recorded_at?: string | null
+  },
+  businessId?: string | null,
+): Promise<BusinessActivityItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<BusinessActivityItem>(`/bi/activities${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateBIActivity(
+  activityId: string,
+  payload: {
+    activity_type?: ActivityType
+    title?: string
+    amount?: number
+    currency?: string
+    category?: string
+    notes?: string | null
+    recorded_at?: string | null
+  },
+  businessId?: string | null,
+): Promise<BusinessActivityItem> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<BusinessActivityItem>(`/bi/activities/${activityId}${query}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteBIActivity(activityId: string, businessId?: string | null): Promise<void> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<void>(`/bi/activities/${activityId}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getBISummary(
+  params: { start_date?: string; end_date?: string } = {},
+  businessId?: string | null,
+): Promise<BusinessSummary> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (params.start_date) qs.set('start_date', params.start_date)
+  if (params.end_date) qs.set('end_date', params.end_date)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<BusinessSummary>(`/bi/summary${query}`)
+}
+
+export function analyzeBIQuestion(
+  payload: { question: string; start_date?: string; end_date?: string },
+  businessId?: string | null,
+): Promise<BIAnalyzeResponse> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<BIAnalyzeResponse>(`/bi/analyze${query}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Daily Executive Briefing & Voice Preferences
+
+export function getExecutiveBriefing(
+  length?: BriefingLength,
+  businessId?: string | null,
+): Promise<ExecutiveBriefingResponse> {
+  const qs = new URLSearchParams()
+  if (businessId) qs.set('business_id', businessId)
+  if (length) qs.set('length', length)
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return fetchJson<ExecutiveBriefingResponse>(`/dashboard/briefing${query}`)
+}
+
+export function getBriefingPreferences(
+  businessId?: string | null,
+): Promise<BriefingPreferences> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<BriefingPreferences>(`/dashboard/briefing/preferences${query}`)
+}
+
+export function saveBriefingPreferences(
+  payload: BriefingPreferences,
+  businessId?: string | null,
+): Promise<BriefingPreferences> {
+  const query = businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''
+  return fetchJson<BriefingPreferences>(`/dashboard/briefing/preferences${query}`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   })
 }

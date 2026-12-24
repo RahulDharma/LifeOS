@@ -218,7 +218,7 @@ export function AuthView({
                     minLength={2}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Alex Mercer"
+                    placeholder="Your full name"
                     className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface placeholder-outline outline-none transition-colors focus:border-primary-container"
                   />
                 </div>
@@ -232,7 +232,7 @@ export function AuthView({
                     minLength={2}
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
-                    placeholder="Northstar Ventures"
+                    placeholder="Your company or workspace name"
                     className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface placeholder-outline outline-none transition-colors focus:border-primary-container"
                   />
                 </div>
@@ -248,7 +248,7 @@ export function AuthView({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="founder@company.com"
+                placeholder="name@company.com"
                 className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface placeholder-outline outline-none transition-colors focus:border-primary-container"
               />
             </div>

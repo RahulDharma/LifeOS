@@ -86,28 +86,6 @@ def register_user(db: Session, payload: RegisterRequest) -> TokenResponse:
         allowed_agents=["*"],
     )
     db.add(permission)
-
-    starter_tasks = [
-        Task(
-            user_id=user.id,
-            business_id=business.id,
-            title="Review today's executive priorities",
-            due_label="Today, 10:00 AM",
-            priority="high",
-            category="Executive",
-            completed=False,
-        ),
-        Task(
-            user_id=user.id,
-            business_id=business.id,
-            title="Approve Q1 enterprise proposal for Northstar Logistics",
-            due_label="Today, 2:00 PM",
-            priority="high",
-            category="Revenue",
-            completed=False,
-        ),
-    ]
-    db.add_all(starter_tasks)
     db.commit()
     db.refresh(user)
     return _build_token_response(db, user)

@@ -1,12 +1,17 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import requires_user_approval
+from app.integrations.gmail_service import list_messages as list_gmail_messages
+from app.integrations.google_calendar_service import list_calendar_events
+from app.models.crm_bi import BusinessActivity, Customer, CustomerInteraction
+from app.models.governance import ApprovalRequest, ConnectedIntegration
 from app.models.user import Business, User
-from app.models.workspace import Task
+from app.models.workspace import CalendarEvent, Reminder, Task
 from app.schemas.dashboard import (
     ApprovalPreview,
     AssistantMessageResponse,
@@ -18,9 +23,17 @@ from app.schemas.dashboard import (
     MetricItem,
     PlannedStep,
     RecommendationItem,
+    ReminderCreateRequest,
+    ReminderItem,
+    ReminderUpdateRequest,
     TaskCreateRequest,
     TaskItem,
+    TaskUpdateRequest,
 )
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
 def _build_greeting(full_name: str) -> str:
@@ -33,167 +46,406 @@ def _build_greeting(full_name: str) -> str:
     return f"Good evening, {first_name}."
 
 
+_PRIORITY_ORDER = {"critical": 0, "high": 1, "normal": 2, "medium": 2, "low": 3}
+
+
 def _task_to_schema(task: Task) -> TaskItem:
-    priority = task.priority if task.priority in ("high", "medium", "low") else "medium"
+    priority = (
+        task.priority
+        if task.priority in ("critical", "high", "normal", "medium", "low")
+        else "normal"
+    )
+    now = datetime.now(timezone.utc)
+    due_at_utc = _ensure_utc(task.due_at) if task.due_at is not None else None
+    is_overdue = bool(not task.completed and due_at_utc is not None and due_at_utc < now)
     return TaskItem(
         id=str(task.id),
         title=task.title,
+        description=task.description,
         due_label=task.due_label,
+        due_at=due_at_utc.isoformat() if due_at_utc is not None else None,
         priority=priority,  # type: ignore[arg-type]
         category=task.category,
         completed=task.completed,
+        is_overdue=is_overdue,
+        created_at=_ensure_utc(task.created_at).isoformat() if task.created_at else None,
+        completed_at=_ensure_utc(task.completed_at).isoformat() if task.completed_at else None,
     )
 
 
-def list_business_tasks(db: Session, business_id: UUID) -> list[TaskItem]:
+def list_business_tasks(
+    db: Session,
+    business_id: UUID,
+    *,
+    status_filter: str = "all",
+    search: str | None = None,
+    sort_by: str = "created",
+) -> list[TaskItem]:
     rows = db.execute(
         select(Task)
         .where(Task.business_id == business_id)
         .order_by(Task.completed.asc(), Task.created_at.desc())
     ).scalars().all()
-    return [_task_to_schema(t) for t in rows]
+    items = [_task_to_schema(t) for t in rows]
+
+    if status_filter == "pending":
+        items = [t for t in items if not t.completed]
+    elif status_filter == "completed":
+        items = [t for t in items if t.completed]
+    elif status_filter == "overdue":
+        items = [t for t in items if t.is_overdue]
+
+    if search and search.strip():
+        q = search.strip().lower()
+        items = [
+            t
+            for t in items
+            if q in t.title.lower()
+            or (t.description and q in t.description.lower())
+            or q in t.category.lower()
+        ]
+
+    if sort_by == "priority":
+        items.sort(key=lambda t: (t.completed, _PRIORITY_ORDER.get(t.priority, 2)))
+    elif sort_by == "due_date":
+        items.sort(
+            key=lambda t: (
+                t.completed,
+                t.due_at is None,
+                t.due_at or "9999-12-31T23:59:59+00:00",
+            )
+        )
+
+    return items
 
 
-def get_dashboard_overview(db: Session, user: User, business: Business) -> DashboardOverviewResponse:
+def _format_currency(amount: Decimal, currency: str = "USD") -> str:
+    symbol = "$" if currency.upper() == "USD" else f"{currency.upper()} "
+    val = float(amount)
+    if abs(val) >= 1000 and val == int(val):
+        return f"{symbol}{int(val):,}"
+    return f"{symbol}{val:,.2f}".rstrip("0").rstrip(".")
+
+
+def _format_compact_currency(amount: Decimal, currency: str = "USD") -> str:
+    symbol = "$" if currency.upper() == "USD" else f"{currency.upper()} "
+    val = float(amount)
+    if abs(val) >= 1_000_000:
+        return f"{symbol}{val / 1_000_000:.1f}M"
+    if abs(val) >= 1_000:
+        return f"{symbol}{val / 1_000:.1f}K"
+    return f"{symbol}{val:,.0f}"
+
+
+def _is_integration_connected(
+    db: Session, user_id: UUID, business_id: UUID, provider: str
+) -> bool:
+    row = db.execute(
+        select(ConnectedIntegration).where(
+            ConnectedIntegration.user_id == user_id,
+            ConnectedIntegration.business_id == business_id,
+            ConnectedIntegration.provider == provider,
+            ConnectedIntegration.status == "connected",
+        )
+    ).scalar_one_or_none()
+    return row is not None
+
+
+async def get_dashboard_overview(
+    db: Session, user: User, business: Business
+) -> DashboardOverviewResponse:
     tasks = list_business_tasks(db, business.id)
     open_tasks = [t for t in tasks if not t.completed]
 
-    meetings = [
-        MeetingItem(
-            id="mtg-1",
-            title="Executive Leadership Standup",
-            time_range="09:30 – 10:00",
-            participants=["Maya Lin (COO)", "David Park (Head of Sales)"],
-            location="Google Meet",
-            status="confirmed",
-            brief="Weekly KPI review, hiring pipeline, and delivery capacity.",
-        ),
-        MeetingItem(
-            id="mtg-2",
-            title="Northstar Logistics — Renewal & Expansion",
-            time_range="13:00 – 13:45",
-            participants=["Elena Vance (VP Ops, Northstar)"],
-            location="Zoom",
-            status="confirmed",
-            brief="Discuss multi-year pricing tier and Q1 rollout timeline.",
-        ),
-        MeetingItem(
-            id="mtg-3",
-            title="Reschedule: Design Partner Feedback Call",
-            time_range="16:00 – 16:30",
-            participants=["Liam O'Connor (Founder, Verve)"],
-            location="Google Meet",
-            status="conflict",
-            brief="Overlaps with vendor SLA review; Calendar Agent proposes 11:00 tomorrow.",
-        ),
-    ]
+    # 1. Meetings: live Google Calendar if connected, else local CalendarEvent rows
+    meetings: list[MeetingItem] = []
+    cal_connected = _is_integration_connected(db, user.id, business.id, "google_calendar")
+    fetched_live_cal = False
+    if cal_connected:
+        try:
+            cal_res = await list_calendar_events(
+                db,
+                user_id=user.id,
+                business_id=business.id,
+                today_only=True,
+                max_results=8,
+            )
+            fetched_live_cal = True
+            for ev in cal_res.events:
+                time_range = (
+                    "All day"
+                    if ev.all_day
+                    else f"{ev.start_time.strftime('%H:%M')} – {ev.end_time.strftime('%H:%M')}"
+                )
+                meetings.append(
+                    MeetingItem(
+                        id=ev.id,
+                        title=ev.title,
+                        time_range=time_range,
+                        participants=[a.display_name or a.email for a in ev.attendees],
+                        location=ev.location or "Google Calendar",
+                        status="conflict" if ev.has_conflict else "confirmed",
+                        brief=(
+                            "Overlapping Google Calendar event detected"
+                            if ev.has_conflict
+                            else "Synced from Google Calendar"
+                        ),
+                    )
+                )
+        except Exception:
+            fetched_live_cal = False
 
-    emails = [
-        EmailItem(
-            id="mail-1",
-            sender="Elena Vance",
-            sender_role="VP Operations · Northstar Logistics",
-            subject="Updated seat count for Q1 enterprise agreement",
-            summary="Requests adding 35 seats to the annual contract and asks for updated pricing before 3:00 PM.",
-            received_at="18m ago",
-            urgency="urgent",
-            requires_reply=True,
-        ),
-        EmailItem(
-            id="mail-2",
-            sender="Marcus Sterling",
-            sender_role="Managing Partner · Horizon Ventures",
-            subject="Monthly board deck & cashflow snapshot",
-            summary="Confirmed Thursday board call; requested latest ARR and burn summary ahead of the session.",
-            received_at="1h ago",
-            urgency="important",
-            requires_reply=True,
-        ),
-        EmailItem(
-            id="mail-3",
-            sender="Stripe Billing",
-            sender_role="Finance Notification",
-            subject="Payout settled: $18,420.00",
-            summary="Scheduled payout completed to primary operating account.",
-            received_at="3h ago",
-            urgency="normal",
-            requires_reply=False,
-        ),
-    ]
+    if not fetched_live_cal:
+        local_events = db.execute(
+            select(CalendarEvent)
+            .where(CalendarEvent.business_id == business.id)
+            .order_by(CalendarEvent.start_at.asc())
+            .limit(8)
+        ).scalars().all()
+        for ev in local_events:
+            meetings.append(
+                MeetingItem(
+                    id=str(ev.id),
+                    title=ev.title,
+                    time_range=f"{ev.start_at.strftime('%H:%M')} – {ev.end_at.strftime('%H:%M')}",
+                    participants=ev.participants or [],
+                    location=ev.location or "Calendar",
+                    status="conflict" if ev.status == "conflict" else "confirmed",
+                    brief=ev.description or "Scheduled in workspace calendar",
+                )
+            )
 
-    followups = [
-        FollowUpItem(
-            id="crm-1",
-            customer_name="Elena Vance",
-            company="Northstar Logistics",
-            stage="Proposal Review",
-            last_contact="2 days ago",
-            next_step="Send revised 35-seat enterprise quote (approval required)",
-            owner_agent="CRM Agent",
-        ),
-        FollowUpItem(
-            id="crm-2",
-            customer_name="Sofia Morales",
-            company="Kestrel Health",
-            stage="Qualified Lead",
-            last_contact="4 days ago",
-            next_step="Schedule 25-min product walkthrough",
-            owner_agent="Calendar Agent",
-        ),
-        FollowUpItem(
-            id="crm-3",
-            customer_name="Daniel Cho",
-            company="Apex Manufacturing",
-            stage="Onboarding",
-            last_contact="Yesterday",
-            next_step="Share security compliance packet",
-            owner_agent="Communication Agent",
-        ),
-    ]
+    # 2. Emails: live Gmail if connected, otherwise empty
+    emails: list[EmailItem] = []
+    gmail_connected = _is_integration_connected(db, user.id, business.id, "gmail")
+    if gmail_connected:
+        try:
+            gmail_res = await list_gmail_messages(
+                db,
+                user_id=user.id,
+                business_id=business.id,
+                max_results=5,
+                unread_only=False,
+            )
+            for msg in gmail_res.messages:
+                emails.append(
+                    EmailItem(
+                        id=msg.id,
+                        sender=msg.sender or "Unknown sender",
+                        sender_role="Gmail",
+                        subject=msg.subject or "(No subject)",
+                        summary=msg.snippet or "",
+                        received_at=msg.date or "Recent",
+                        urgency="important" if msg.unread else "normal",
+                        requires_reply=msg.unread,
+                    )
+                )
+        except Exception:
+            emails = []
 
-    recommendations = [
-        RecommendationItem(
-            id="rec-1",
-            title="Resolve 4:00 PM calendar conflict before noon",
-            rationale="Your Design Partner call overlaps with the vendor SLA deadline. Moving the call to 11:00 AM tomorrow protects focus time.",
-            suggested_agent="Calendar Agent",
-            requires_approval=True,
-            action_prompt="Propose a new time for the Design Partner Feedback Call tomorrow at 11:00 AM",
+    # 3. Customer follow-ups from Customer + CustomerInteraction
+    customers = db.execute(
+        select(Customer)
+        .where(Customer.business_id == business.id, Customer.status == "active")
+        .order_by(Customer.updated_at.desc())
+        .limit(10)
+    ).scalars().all()
+
+    followups: list[FollowUpItem] = []
+    for cust in customers:
+        latest_interaction = db.execute(
+            select(CustomerInteraction)
+            .where(
+                CustomerInteraction.customer_id == cust.id,
+                CustomerInteraction.business_id == business.id,
+            )
+            .order_by(CustomerInteraction.occurred_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
+        if latest_interaction is not None:
+            followups.append(
+                FollowUpItem(
+                    id=str(cust.id),
+                    customer_name=cust.name,
+                    company=cust.company or cust.email or "Customer",
+                    stage=cust.stage,
+                    last_contact=latest_interaction.occurred_at.strftime("%b %d"),
+                    next_step=latest_interaction.next_step or latest_interaction.summary,
+                    owner_agent="CRM Agent",
+                )
+            )
+        elif cust.stage.lower() not in ("closed won", "closed lost"):
+            followups.append(
+                FollowUpItem(
+                    id=str(cust.id),
+                    customer_name=cust.name,
+                    company=cust.company or cust.email or "Customer",
+                    stage=cust.stage,
+                    last_contact="No interactions",
+                    next_step=cust.notes or "Log initial customer touchpoint",
+                    owner_agent="CRM Agent",
+                )
+            )
+        if len(followups) >= 5:
+            break
+
+    # 4. Business activity from BusinessActivity
+    activities = db.execute(
+        select(BusinessActivity)
+        .where(BusinessActivity.business_id == business.id)
+        .order_by(BusinessActivity.recorded_at.desc())
+        .limit(50)
+    ).scalars().all()
+
+    revenue_total = Decimal("0")
+    expense_total = Decimal("0")
+    currency = activities[0].currency if activities else "USD"
+    for act in activities:
+        if act.amount is None or act.currency != currency:
+            continue
+        kind = act.activity_type.lower()
+        if kind in ("revenue", "income", "sale", "invoice", "payment"):
+            revenue_total += act.amount
+        elif kind in ("expense", "cost", "payout", "bill"):
+            expense_total += act.amount
+
+    has_financials = len(activities) > 0 and (revenue_total > 0 or expense_total > 0)
+    if revenue_total > 0:
+        margin_pct = ((revenue_total - expense_total) / revenue_total) * Decimal("100")
+        net_margin_str = f"{margin_pct:.1f}%"
+    else:
+        net_margin_str = "—"
+
+    business_activity = BusinessActivitySummary(
+        revenue_mtd=_format_currency(revenue_total, currency) if has_financials else "$0",
+        expenses_mtd=_format_currency(expense_total, currency) if has_financials else "$0",
+        net_margin=net_margin_str,
+        active_leads=len(customers),
+        team_focus=(
+            activities[0].title if activities else "No business activity recorded yet"
         ),
-        RecommendationItem(
-            id="rec-2",
-            title="Prioritize Northstar Logistics seat expansion",
-            rationale="Responding before 3:00 PM keeps the $42K annual expansion on track for this week's close.",
-            suggested_agent="Communication Agent",
-            requires_approval=True,
-            action_prompt="Draft a reply to Elena Vance with the updated 35-seat enterprise pricing",
-        ),
-        RecommendationItem(
-            id="rec-3",
-            title="Generate board KPI digest",
-            rationale="Horizon Ventures requested ARR and burn metrics ahead of Thursday's session.",
-            suggested_agent="Business Intelligence Agent",
-            requires_approval=False,
-            action_prompt="Prepare a concise ARR, expenses, and runway summary for the board",
-        ),
+        highlights=[
+            f"{act.title}"
+            + (f" ({_format_currency(act.amount, act.currency)})" if act.amount is not None else "")
+            for act in activities[:3]
+        ],
+    )
+
+    # 5. Pending approvals & reminders
+    pending_approvals = db.execute(
+        select(ApprovalRequest)
+        .where(
+            ApprovalRequest.business_id == business.id,
+            ApprovalRequest.user_id == user.id,
+            ApprovalRequest.status == "pending",
+        )
+        .order_by(ApprovalRequest.created_at.desc())
+    ).scalars().all()
+
+    pending_reminders = db.execute(
+        select(Reminder)
+        .where(
+            Reminder.business_id == business.id,
+            Reminder.user_id == user.id,
+            Reminder.status == "pending",
+        )
+        .order_by(Reminder.remind_at.asc())
+    ).scalars().all()
+
+    # 6. Data-driven recommendations (no invented records)
+    recommendations: list[RecommendationItem] = []
+    if pending_approvals:
+        first_app = pending_approvals[0]
+        recommendations.append(
+            RecommendationItem(
+                id=f"app-{first_app.id}",
+                title=f"{len(pending_approvals)} pending approval(s): {first_app.action_type}",
+                rationale=first_app.summary,
+                suggested_agent=first_app.agent_name,
+                requires_approval=True,
+                action_prompt="Review my pending approval requests.",
+            )
+        )
+    if pending_reminders:
+        rem = pending_reminders[0]
+        recommendations.append(
+            RecommendationItem(
+                id=f"rem-{rem.id}",
+                title=f"Reminder: {rem.title}",
+                rationale=f"Scheduled for {rem.remind_at.strftime('%b %d, %H:%M UTC')}.",
+                suggested_agent="Executive Assistant Agent",
+                requires_approval=False,
+                action_prompt=f"Help me complete my reminder: {rem.title}",
+            )
+        )
+    conflict_meetings = [m for m in meetings if m.status == "conflict"]
+    if conflict_meetings:
+        cm = conflict_meetings[0]
+        recommendations.append(
+            RecommendationItem(
+                id=f"mtg-{cm.id}",
+                title=f"Resolve calendar conflict: {cm.title}",
+                rationale=f"Overlapping schedule detected during {cm.time_range}.",
+                suggested_agent="Calendar Agent",
+                requires_approval=True,
+                action_prompt=f"Suggest an alternative time for {cm.title}.",
+            )
+        )
+    high_tasks = [t for t in open_tasks if t.priority == "high"]
+    if high_tasks:
+        top_task = high_tasks[0]
+        recommendations.append(
+            RecommendationItem(
+                id=f"task-{top_task.id}",
+                title=f"High-priority task: {top_task.title}",
+                rationale=f"Due {top_task.due_label} in {top_task.category}.",
+                suggested_agent="Executive Assistant Agent",
+                requires_approval=False,
+                action_prompt=f"Help me plan and execute: {top_task.title}",
+            )
+        )
+    unread_emails = [e for e in emails if e.requires_reply]
+    if unread_emails:
+        top_email = unread_emails[0]
+        recommendations.append(
+            RecommendationItem(
+                id=f"mail-{top_email.id}",
+                title=f"Unread email from {top_email.sender}",
+                rationale=top_email.subject,
+                suggested_agent="Communication Agent",
+                requires_approval=False,
+                action_prompt="Summarize my unread emails and highlight any requiring replies.",
+            )
+        )
+
+    conflict_count = len(conflict_meetings)
+    unread_count = len(unread_emails)
+    summary_parts = [
+        f"{len(open_tasks)} open task{'s' if len(open_tasks) != 1 else ''} in {business.name}",
+        f"{len(meetings)} meeting{'s' if len(meetings) != 1 else ''}"
+        + (f" ({conflict_count} conflict{'s' if conflict_count != 1 else ''})" if conflict_count else ""),
+        f"{unread_count} unread email{'s' if unread_count != 1 else ''}"
+        if gmail_connected
+        else "Gmail not connected",
     ]
+    if pending_approvals:
+        summary_parts.append(f"{len(pending_approvals)} pending approval{'s' if len(pending_approvals) != 1 else ''}")
+    if pending_reminders:
+        summary_parts.append(f"{len(pending_reminders)} reminder{'s' if len(pending_reminders) != 1 else ''}")
 
     return DashboardOverviewResponse(
         greeting=_build_greeting(user.full_name),
         date_label=datetime.now().strftime("%A, %b %d"),
         business_id=str(business.id),
         workspace_name=business.name,
-        executive_summary=(
-            f"You have {len(open_tasks)} open priority tasks in {business.name}, "
-            f"{len(meetings)} scheduled meetings (1 conflict detected), and "
-            f"{sum(1 for e in emails if e.requires_reply)} emails awaiting response."
-        ),
+        executive_summary=" · ".join(summary_parts) + ".",
         metrics=[
             MetricItem(
                 id="open-tasks",
                 label="Open tasks",
                 value=str(len(open_tasks)),
-                delta=f"{sum(1 for t in open_tasks if t.priority == 'high')} high priority",
+                delta=f"{len(high_tasks)} high priority",
                 note="Stored in MySQL 8",
                 trend="neutral",
             ),
@@ -201,43 +453,36 @@ def get_dashboard_overview(db: Session, user: User, business: Business) -> Dashb
                 id="meetings",
                 label="Today's meetings",
                 value=str(len(meetings)),
-                delta="1 conflict",
-                note="Next at 09:30 AM",
+                delta=f"{conflict_count} conflict{'s' if conflict_count != 1 else ''}"
+                if cal_connected or meetings
+                else "Not connected",
+                note=meetings[0].time_range if meetings else "No meetings scheduled",
                 trend="neutral",
             ),
             MetricItem(
                 id="emails",
-                label="Priority emails",
-                value=str(sum(1 for e in emails if e.urgency != "normal")),
-                delta="1 urgent",
-                note="Awaiting executive review",
-                trend="up",
+                label="Unread emails",
+                value=str(unread_count),
+                delta=f"{len(emails)} recent" if gmail_connected else "Not connected",
+                note="Synced via Gmail" if gmail_connected else "Connect Gmail in Integrations",
+                trend="up" if unread_count > 0 else "neutral",
             ),
             MetricItem(
                 id="pulse",
-                label="Monthly revenue",
-                value="$84.2K",
-                delta="+14.6% MoM",
-                note="Net margin 38.4%",
-                trend="up",
+                label="Recorded revenue",
+                value=_format_compact_currency(revenue_total, currency) if has_financials else "—",
+                delta=f"Margin {net_margin_str}" if has_financials else "No records",
+                note=f"{len(activities)} business record{'s' if len(activities) != 1 else ''}"
+                if activities
+                else "No business activity recorded",
+                trend="up" if revenue_total > 0 else "neutral",
             ),
         ],
         meetings=meetings,
         tasks=tasks,
         important_emails=emails,
         customer_followups=followups,
-        business_activity=BusinessActivitySummary(
-            revenue_mtd="$84,200",
-            expenses_mtd="$51,860",
-            net_margin="38.4%",
-            active_leads=14,
-            team_focus="Q1 Enterprise Closures & Onboarding Automation",
-            highlights=[
-                "Pipeline velocity up 18% over the last 14 days",
-                "Customer response SLA holding at 2.1 hours",
-                "2 vendor renewals scheduled for review this week",
-            ],
-        ),
+        business_activity=business_activity,
         recommendations=recommendations,
         suggested_prompts=[
             "Prepare my daily briefing.",
@@ -249,10 +494,17 @@ def get_dashboard_overview(db: Session, user: User, business: Business) -> Dashb
     )
 
 
-def toggle_task(db: Session, business_id: UUID, task_id: UUID, completed: bool) -> TaskItem | None:
-    task = db.execute(
-        select(Task).where(Task.id == task_id, Task.business_id == business_id)
-    ).scalar_one_or_none()
+def toggle_task(
+    db: Session,
+    business_id: UUID,
+    task_id: UUID,
+    completed: bool,
+    user_id: UUID | None = None,
+) -> TaskItem | None:
+    stmt = select(Task).where(Task.id == task_id, Task.business_id == business_id)
+    if user_id is not None:
+        stmt = stmt.where(Task.user_id == user_id)
+    task = db.execute(stmt).scalar_one_or_none()
     if task is None:
         return None
     task.completed = completed
@@ -268,19 +520,226 @@ def create_task(
     business_id: UUID,
     payload: TaskCreateRequest,
 ) -> TaskItem:
+    due_at_utc = _ensure_utc(payload.due_at) if payload.due_at is not None else None
+    due_label = payload.due_label.strip() if payload.due_label else "Today"
+    if due_at_utc is not None and (not payload.due_label or payload.due_label == "Today"):
+        due_label = due_at_utc.strftime("%b %d, %H:%M UTC")
+
     task = Task(
         user_id=user_id,
         business_id=business_id,
         title=payload.title.strip(),
-        due_label=payload.due_label,
+        description=payload.description.strip() if payload.description else None,
+        due_at=due_at_utc,
+        due_label=due_label,
         priority=payload.priority,
-        category=payload.category,
+        category=payload.category.strip() if payload.category else "Executive",
         completed=False,
     )
     db.add(task)
     db.commit()
     db.refresh(task)
     return _task_to_schema(task)
+
+
+def update_task(
+    db: Session,
+    business_id: UUID,
+    user_id: UUID,
+    task_id: UUID,
+    payload: TaskUpdateRequest,
+) -> TaskItem | None:
+    task = db.execute(
+        select(Task).where(
+            Task.id == task_id,
+            Task.business_id == business_id,
+            Task.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if task is None:
+        return None
+
+    if payload.title is not None:
+        task.title = payload.title.strip()
+    if payload.description is not None:
+        task.description = payload.description.strip() or None
+    if payload.priority is not None:
+        task.priority = payload.priority
+    if payload.category is not None:
+        task.category = payload.category.strip() or "Executive"
+    if payload.clear_due_at:
+        task.due_at = None
+        task.due_label = payload.due_label.strip() if payload.due_label else "No due date"
+    elif payload.due_at is not None:
+        due_at_utc = _ensure_utc(payload.due_at)
+        task.due_at = due_at_utc
+        task.due_label = (
+            payload.due_label.strip()
+            if payload.due_label is not None
+            else due_at_utc.strftime("%b %d, %H:%M UTC")
+        )
+    elif payload.due_label is not None:
+        task.due_label = payload.due_label.strip()
+
+    if payload.completed is not None:
+        task.completed = payload.completed
+        task.completed_at = datetime.now(timezone.utc) if payload.completed else None
+
+    db.commit()
+    db.refresh(task)
+    return _task_to_schema(task)
+
+
+def delete_task(db: Session, business_id: UUID, user_id: UUID, task_id: UUID) -> bool:
+    task = db.execute(
+        select(Task).where(
+            Task.id == task_id,
+            Task.business_id == business_id,
+            Task.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if task is None:
+        return False
+    db.delete(task)
+    db.commit()
+    return True
+
+
+def _reminder_to_schema(reminder: Reminder) -> ReminderItem:
+    now = datetime.now(timezone.utc)
+    remind_utc = _ensure_utc(reminder.remind_at)
+    status = reminder.status if reminder.status in ("pending", "completed", "dismissed") else "pending"
+    is_due = bool(status == "pending" and remind_utc <= now)
+    return ReminderItem(
+        id=str(reminder.id),
+        title=reminder.title,
+        remind_at=remind_utc.isoformat(),
+        status=status,  # type: ignore[arg-type]
+        task_id=str(reminder.task_id) if reminder.task_id else None,
+        is_due=is_due,
+        created_at=_ensure_utc(reminder.created_at).isoformat() if reminder.created_at else None,
+    )
+
+
+def list_reminders(
+    db: Session,
+    user_id: UUID,
+    business_id: UUID,
+    *,
+    status_filter: str = "all",
+) -> list[ReminderItem]:
+    rows = db.execute(
+        select(Reminder)
+        .where(Reminder.business_id == business_id, Reminder.user_id == user_id)
+        .order_by(Reminder.remind_at.asc())
+    ).scalars().all()
+    items = [_reminder_to_schema(r) for r in rows]
+
+    if status_filter == "upcoming":
+        items = [r for r in items if r.status == "pending" and not r.is_due]
+    elif status_filter == "due":
+        items = [r for r in items if r.status == "pending" and r.is_due]
+    elif status_filter == "completed":
+        items = [r for r in items if r.status == "completed"]
+    elif status_filter == "dismissed":
+        items = [r for r in items if r.status == "dismissed"]
+
+    return items
+
+
+def create_reminder(
+    db: Session,
+    user_id: UUID,
+    business_id: UUID,
+    payload: ReminderCreateRequest,
+) -> ReminderItem:
+    task_uuid: UUID | None = None
+    if payload.task_id:
+        try:
+            candidate_uuid = UUID(payload.task_id)
+        except ValueError:
+            candidate_uuid = None
+        if candidate_uuid is not None:
+            linked_task = db.execute(
+                select(Task).where(Task.id == candidate_uuid, Task.business_id == business_id)
+            ).scalar_one_or_none()
+            if linked_task is not None:
+                task_uuid = linked_task.id
+
+    record = Reminder(
+        user_id=user_id,
+        business_id=business_id,
+        task_id=task_uuid,
+        title=payload.title.strip(),
+        remind_at=_ensure_utc(payload.remind_at),
+        status="pending",
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return _reminder_to_schema(record)
+
+
+def update_reminder(
+    db: Session,
+    user_id: UUID,
+    business_id: UUID,
+    reminder_id: UUID,
+    payload: ReminderUpdateRequest,
+) -> ReminderItem | None:
+    record = db.execute(
+        select(Reminder).where(
+            Reminder.id == reminder_id,
+            Reminder.business_id == business_id,
+            Reminder.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        return None
+
+    if payload.title is not None:
+        record.title = payload.title.strip()
+    if payload.remind_at is not None:
+        record.remind_at = _ensure_utc(payload.remind_at)
+    if payload.status is not None:
+        record.status = payload.status
+    if payload.task_id is not None:
+        if payload.task_id == "":
+            record.task_id = None
+        else:
+            try:
+                candidate = UUID(payload.task_id)
+                linked = db.execute(
+                    select(Task).where(Task.id == candidate, Task.business_id == business_id)
+                ).scalar_one_or_none()
+                if linked is not None:
+                    record.task_id = linked.id
+            except ValueError:
+                pass
+
+    db.commit()
+    db.refresh(record)
+    return _reminder_to_schema(record)
+
+
+def delete_reminder(
+    db: Session,
+    user_id: UUID,
+    business_id: UUID,
+    reminder_id: UUID,
+) -> bool:
+    record = db.execute(
+        select(Reminder).where(
+            Reminder.id == reminder_id,
+            Reminder.business_id == business_id,
+            Reminder.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        return False
+    db.delete(record)
+    db.commit()
+    return True
 
 
 def preview_assistant_response(message: str) -> AssistantMessageResponse:

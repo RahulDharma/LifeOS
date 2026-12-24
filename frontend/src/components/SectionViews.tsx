@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   BarChart3,
   Bot,
@@ -12,12 +13,19 @@ import {
 import type {
   AIModelInfo,
   AIProviderInfo,
+  BriefingLength,
+  BriefingPreferences,
   ChatMessage,
   ConversationSummary,
   DashboardOverviewResponse,
   HealthResponse,
   NavSectionId,
+  TaskPriority,
 } from '../types/lifeos'
+import type { SpeechVoiceOption } from '../hooks/useSpeechSynthesis'
+import { TasksAndRemindersSection } from './TasksAndRemindersSection'
+import { CrmCustomersSection } from './CrmCustomersSection'
+import { BusinessIntelligenceSection } from './BusinessIntelligenceSection'
 import { AssistantPanel } from './AssistantPanel'
 import { AutomationWorkspace } from './AutomationWorkspace'
 import { CalendarSection } from './CalendarSection'
@@ -57,7 +65,11 @@ interface SectionViewsProps {
   onSelectConversation: (conversationId: string) => Promise<void>
   onDeleteConversation: (conversationId: string) => Promise<void>
   onToggleTask: (taskId: string, completed: boolean) => Promise<void>
-  onCreateTask: (title: string, priority: 'high' | 'medium' | 'low') => Promise<void>
+  onCreateTask: (title: string, priority: TaskPriority) => Promise<void>
+  onRefreshOverview?: () => Promise<void> | void
+  briefingPreferences?: BriefingPreferences
+  speechVoices?: SpeechVoiceOption[]
+  onSaveBriefingPreferences?: (prefs: BriefingPreferences) => Promise<void>
 }
 
 export function SectionViews({
@@ -82,7 +94,21 @@ export function SectionViews({
   onDeleteConversation,
   onToggleTask,
   onCreateTask,
+  onRefreshOverview,
+  briefingPreferences,
+  speechVoices = [],
+  onSaveBriefingPreferences,
 }: SectionViewsProps) {
+  const [savingPrefs, setSavingPrefs] = useState(false)
+  const [prefsSavedMsg, setPrefsSavedMsg] = useState<string | null>(null)
+  const [localPrefs, setLocalPrefs] = useState<BriefingPreferences>(
+    briefingPreferences ?? {
+      auto_play_on_login: false,
+      voice_name: null,
+      speech_rate: 1.0,
+      briefing_length: 'concise',
+    },
+  )
   const providerModels = models.filter((m) => m.provider === activeProvider)
 
   switch (section) {
@@ -170,14 +196,13 @@ export function SectionViews({
       return (
         <div className="space-y-4">
           <SectionHeader
-            title="Tasks & Priorities"
-            subtitle="Interactive executive task queue persisted in MySQL 8"
+            title="Tasks & Reminders"
+            subtitle="Full task management, due dates, priority filtering, and scheduled reminders persisted in MySQL 8"
             badge="Executive Assistant Agent"
           />
-          <TasksPanel
-            tasks={overview.tasks}
-            onToggleTask={onToggleTask}
-            onCreateTask={onCreateTask}
+          <TasksAndRemindersSection
+            businessId={businessId}
+            onRefreshOverview={onRefreshOverview}
           />
         </div>
       )
@@ -187,8 +212,12 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Customers & CRM"
-            subtitle="Lead tracking, follow-up pipeline, and Google Contacts CRM matching"
+            subtitle="Customer directory, interaction history, follow-up tracking, and Google Contacts CRM matching"
             badge="CRM Agent"
+          />
+          <CrmCustomersSection
+            businessId={businessId}
+            onRefreshOverview={onRefreshOverview}
           />
           <ContactsSection
             businessId={businessId}
@@ -204,16 +233,13 @@ export function SectionViews({
         <div className="space-y-4">
           <SectionHeader
             title="Business Intelligence"
-            subtitle="Revenue, expenses, margin, and operational pulse"
+            subtitle="Real-time financial tracking, category breakdown, and BI Agent analysis"
             badge="BI Agent"
           />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BusinessPulsePanel activity={overview.business_activity} />
-            <RecommendationsPanel
-              recommendations={overview.recommendations}
-              onRunPrompt={onSendMessage}
-            />
-          </div>
+          <BusinessIntelligenceSection
+            businessId={businessId}
+            onRefreshOverview={onRefreshOverview}
+          />
         </div>
       )
 
@@ -232,32 +258,73 @@ export function SectionViews({
 
     case 'marketing':
       return (
-        <PlaceholderModule
-          icon={<Megaphone size={20} />}
-          title="Marketing & Content"
-          badge="Marketing Agent"
-          description="Draft social campaigns, founder thought-leadership posts, and promotional messaging."
-          items={[
-            'LinkedIn & X executive post drafts',
-            'Product launch campaign briefs',
-            'Approval-gated publishing queue',
-          ]}
-        />
+        <div className="space-y-4">
+          <SectionHeader
+            title="Marketing & Content"
+            subtitle="Draft executive posts, campaign briefs, and positioning copy via the Marketing Agent"
+            badge="Marketing Agent"
+          />
+          <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary-container text-primary">
+                  <Megaphone size={18} />
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-on-surface">
+                    Marketing Agent Workspace
+                  </h3>
+                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-on-surface-variant">
+                    Use the AI Assistant to draft LinkedIn/X posts, launch announcements, and
+                    campaign messaging grounded in your business context. Direct social publishing
+                    integrations are not connected yet—all drafts require manual review before
+                    posting.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onSendMessage(
+                    'Draft a concise LinkedIn update and product positioning brief based on our current business priorities.',
+                  )
+                }
+                className="shrink-0 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-container"
+              >
+                Draft with Marketing Agent
+              </button>
+            </div>
+          </div>
+        </div>
       )
 
     case 'memory':
       return (
-        <PlaceholderModule
-          icon={<Brain size={20} />}
-          title="Semantic Business Memory"
-          badge="Memory"
-          description="User- and business-scoped long-term memory with full visibility and deletion controls."
-          items={[
-            'Short-term conversation context',
-            'Long-term executive preferences & SOPs',
-            'Semantic retrieval scoped per business',
-          ]}
-        />
+        <div className="space-y-4">
+          <SectionHeader
+            title="Business Memory & Context"
+            subtitle="Conversation history and workspace records persisted per business in MySQL 8"
+            badge="Memory"
+          />
+          <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary-container text-primary">
+                <Brain size={18} />
+              </span>
+              <div className="space-y-2">
+                <h3 className="font-display text-sm font-semibold text-on-surface">
+                  Workspace Conversation &amp; Operational Memory
+                </h3>
+                <p className="max-w-2xl text-xs leading-relaxed text-on-surface-variant">
+                  Conversation threads, task history, execution logs, and approval decisions are
+                  persisted per business in MySQL 8 and accessible from the AI Assistant History
+                  drawer. Long-term vector semantic retrieval is not enabled on this MySQL 8
+                  deployment yet.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       )
 
     case 'integrations':
@@ -282,7 +349,7 @@ export function SectionViews({
           />
           <DriveSection businessId={businessId} showFiles={false} oauthNotice={oauthNotice} />
           <ContactsSection businessId={businessId} showContacts={false} oauthNotice={oauthNotice} />
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             {[
               {
                 name: 'Google Gemini API',
@@ -298,24 +365,21 @@ export function SectionViews({
                   ? 'Configured'
                   : 'Key missing in .env',
               },
-              {
-                name: 'Google Calendar',
-                desc: 'Read-only availability & conflict sync',
-                status: 'Managed via OAuth above',
-              },
             ].map((item) => (
               <div
                 key={item.name}
-                className="rounded-2xl border border-outline-variant bg-surface-container-low p-5"
+                className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5"
               >
                 <div className="flex items-center justify-between">
-                  <Plug size={17} className="text-primary-container" />
-                  <span className="rounded bg-surface-container-high px-2 py-0.5 text-[10px] font-medium text-primary">
+                  <Plug size={17} className="text-primary" />
+                  <span className="rounded bg-secondary-container px-2 py-0.5 text-xs font-medium text-on-secondary-container">
                     {item.status}
                   </span>
                 </div>
-                <h3 className="mt-3 font-display text-sm font-bold text-on-surface">{item.name}</h3>
-                <p className="mt-1 text-xs text-outline">{item.desc}</p>
+                <h3 className="mt-3 font-display text-sm font-semibold text-on-surface">
+                  {item.name}
+                </h3>
+                <p className="mt-1 text-xs text-on-surface-variant">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -434,6 +498,126 @@ export function SectionViews({
               </div>
             </div>
           </div>
+
+          {/* Daily Executive Briefing & Voice Preferences */}
+          <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-3">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-on-surface">
+                  Daily Executive Briefing &amp; Voice Preferences
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  Configure spoken login briefing behavior, voice selection, speed, and length
+                </p>
+              </div>
+              {prefsSavedMsg && (
+                <span className="rounded-full bg-success-container px-2.5 py-0.5 text-xs font-medium text-on-success-container">
+                  {prefsSavedMsg}
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <label className="flex items-start gap-2.5 rounded-lg border border-outline-variant bg-surface p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={localPrefs.auto_play_on_login}
+                  onChange={(e) =>
+                    setLocalPrefs((p) => ({ ...p, auto_play_on_login: e.target.checked }))
+                  }
+                  className="mt-0.5 rounded border-outline"
+                />
+                <span>
+                  <strong className="block text-on-surface">
+                    Enable automatic voice briefing after login
+                  </strong>
+                  <span className="text-on-surface-variant">
+                    Plays once per login session (subject to browser autoplay rules)
+                  </span>
+                </span>
+              </label>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
+                  Voice
+                </label>
+                <select
+                  value={localPrefs.voice_name ?? ''}
+                  onChange={(e) =>
+                    setLocalPrefs((p) => ({ ...p, voice_name: e.target.value || null }))
+                  }
+                  className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface outline-none"
+                >
+                  <option value="">Default System Voice</option>
+                  {speechVoices.map((v) => (
+                    <option key={`${v.name}-${v.lang}`} value={v.name}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
+                  Speech Speed ({localPrefs.speech_rate.toFixed(2)}x)
+                </label>
+                <select
+                  value={String(localPrefs.speech_rate)}
+                  onChange={(e) =>
+                    setLocalPrefs((p) => ({ ...p, speech_rate: Number(e.target.value) }))
+                  }
+                  className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface outline-none"
+                >
+                  <option value="0.85">0.85x (Slower)</option>
+                  <option value="1">1.00x (Normal)</option>
+                  <option value="1.15">1.15x (Brisk)</option>
+                  <option value="1.3">1.30x (Fast)</option>
+                  <option value="1.5">1.50x (Rapid)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
+                  Briefing Length
+                </label>
+                <select
+                  value={localPrefs.briefing_length}
+                  onChange={(e) =>
+                    setLocalPrefs((p) => ({
+                      ...p,
+                      briefing_length: e.target.value as BriefingLength,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface outline-none"
+                >
+                  <option value="concise">Concise</option>
+                  <option value="detailed">Detailed</option>
+                </select>
+              </div>
+            </div>
+
+            {onSaveBriefingPreferences && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingPrefs}
+                  onClick={async () => {
+                    setSavingPrefs(true)
+                    setPrefsSavedMsg(null)
+                    try {
+                      await onSaveBriefingPreferences(localPrefs)
+                      setPrefsSavedMsg('Preferences saved')
+                    } finally {
+                      setSavingPrefs(false)
+                    }
+                  }}
+                  className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:bg-primary-container disabled:opacity-50"
+                >
+                  {savingPrefs ? 'Saving…' : 'Save Voice Preferences'}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )
   }
@@ -454,48 +638,9 @@ function SectionHeader({
         <h1 className="font-display text-2xl font-bold tracking-tight text-on-surface">{title}</h1>
         <p className="mt-1 text-xs text-outline">{subtitle}</p>
       </div>
-      <span className="rounded-md border border-outline-variant bg-surface-container-high px-2.5 py-1 text-[11px] font-semibold text-primary">
+      <span className="rounded-md border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs font-semibold text-primary">
         {badge}
       </span>
-    </div>
-  )
-}
-
-function PlaceholderModule({
-  icon,
-  title,
-  badge,
-  description,
-  items,
-}: {
-  icon: React.ReactNode
-  title: string
-  badge: string
-  description: string
-  items: string[]
-}) {
-  return (
-    <div className="space-y-4">
-      <SectionHeader title={title} subtitle={description} badge={badge} />
-      <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-6">
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-on-surface">
-          <span className="grid h-9 w-9 place-items-center rounded-xl border border-outline-variant bg-surface-container-high text-primary-container">
-            {icon}
-          </span>
-          <span>Scheduled Capabilities</span>
-        </div>
-        <ul className="mt-4 grid gap-2.5 sm:grid-cols-3">
-          {items.map((item) => (
-            <li
-              key={item}
-              className="rounded-xl border border-outline-variant bg-surface-container-lowest p-3.5 text-xs text-on-surface-variant"
-            >
-              <BarChart3 size={14} className="mb-2 text-primary-container" />
-              {item}
-            </li>
-          ))}
-        </ul>
-      </div>
     </div>
   )
 }

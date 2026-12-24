@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -35,13 +36,22 @@ class MeetingItem(BaseModel):
     brief: str
 
 
+TaskPriority = Literal["critical", "high", "normal", "medium", "low"]
+ReminderStatus = Literal["pending", "completed", "dismissed"]
+
+
 class TaskItem(BaseModel):
     id: str
     title: str
+    description: str | None = None
     due_label: str
-    priority: Literal["high", "medium", "low"]
+    due_at: str | None = None
+    priority: TaskPriority
     category: str
     completed: bool = False
+    is_overdue: bool = False
+    created_at: str | None = None
+    completed_at: str | None = None
 
 
 class EmailItem(BaseModel):
@@ -104,10 +114,46 @@ class TaskToggleRequest(BaseModel):
 
 
 class TaskCreateRequest(BaseModel):
-    title: str = Field(..., min_length=2, max_length=160)
-    priority: Literal["high", "medium", "low"] = "medium"
+    title: str = Field(..., min_length=2, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    priority: TaskPriority = "normal"
     due_label: str = "Today"
-    category: str = "Executive"
+    due_at: datetime | None = None
+    category: str = Field(default="Executive", max_length=64)
+
+
+class TaskUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    priority: TaskPriority | None = None
+    due_label: str | None = Field(default=None, max_length=64)
+    due_at: datetime | None = None
+    clear_due_at: bool = False
+    category: str | None = Field(default=None, max_length=64)
+    completed: bool | None = None
+
+
+class ReminderItem(BaseModel):
+    id: str
+    title: str
+    remind_at: str
+    status: ReminderStatus
+    task_id: str | None = None
+    is_due: bool = False
+    created_at: str | None = None
+
+
+class ReminderCreateRequest(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    remind_at: datetime
+    task_id: str | None = None
+
+
+class ReminderUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    remind_at: datetime | None = None
+    status: ReminderStatus | None = None
+    task_id: str | None = None
 
 
 class AssistantMessageRequest(BaseModel):
