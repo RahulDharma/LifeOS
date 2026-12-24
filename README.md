@@ -2,7 +2,7 @@
 
 **One AI Assistant to Manage Your Business Day.**
 
-LifeOS is an AI-powered personal executive assistant platform for business owners, startup founders, and executives. It combines a dark executive SaaS dashboard with a LangGraph multi-agent orchestration engine, real-time Google Workspace & Tavily integrations, unified communication intelligence, meeting intelligence, and approval-controlled business automation.
+LifeOS is an AI-powered personal executive assistant platform for business owners, startup founders, and executives. It combines a refined Modern Blue SaaS dashboard (porcelain canvas, midnight-navy rail, cobalt-blue accents) with a LangGraph multi-agent orchestration engine, real-time Google Workspace & Tavily integrations, unified communication intelligence, meeting intelligence, spoken Daily Executive Briefings, and approval-controlled business automation.
 
 ---
 
@@ -56,6 +56,11 @@ LifeOS is designed to reduce an executive's daily operational workload by enabli
   - **Google Calendar & Meet**: Read agenda, conflict detection, AI slot suggestions, and approval-gated create/update/cancel + Google Meet link generation (`calendar.readonly`, `calendar.events`).
   - **Google Drive**: Browse/search files & folders, extract text from Docs/Sheets/Slides/PDF/DOCX/XLSX/TXT, and run AI summaries & Q&A (`drive.readonly`).
   - **Google Contacts**: List/search contacts, detect duplicates, suggest CRM customer matches, and resolve meeting attendees (`contacts.readonly`).
+- **Daily Executive Briefing & Voice Assistant** (`/api/dashboard/briefing`, `/api/dashboard/briefing/preferences`): Real-data prioritized briefing on login with Web Speech API `speechSynthesis` playback (play/pause/resume/stop, voice & speed preferences, optional login auto-play) and browser-native `SpeechRecognition` voice input in the AI Assistant.
+- **Tasks, Reminders, CRM & Business Intelligence CRUD**:
+  - **Tasks & Reminders** (`/api/dashboard/tasks*`, `/api/dashboard/reminders*`): Full CRUD, priorities (`low`, `normal`, `high`, `critical`), overdue detection, search/filter/sort, and Unified Inbox reminder integration.
+  - **CRM Customer Management** (`/api/customers*`): Customer directory, interaction history logging, search/filter/sort, AI customer insights, and confirmed Google Contacts import.
+  - **Business Intelligence & Financials** (`/api/bi*`): Currency-safe revenue, expense, and operational tracking, monthly/category breakdowns, date-range filtering, and BI Agent Q&A.
 - **Live Web Research**: Tavily Search integration with prompt-injection sanitization, numbered citations, and MySQL-persisted reports.
 
 ---
@@ -64,7 +69,7 @@ LifeOS is designed to reduce an executive's daily operational workload by enabli
 
 ### Frontend
 - **React 18** + **TypeScript** + **Vite 6**
-- **Tailwind CSS v4** (Dark executive UI with emerald/gold Stitch design tokens)
+- **Tailwind CSS v4** (Modern Blue SaaS UI with `Manrope`, `Inter`, and `JetBrains Mono` typography)
 - **Lucide React** icons
 
 ### Backend
@@ -110,7 +115,7 @@ lifeos-starter/
 │   │   ├── research/           # Tavily provider, source extractor, citation & report service
 │   │   ├── schemas/            # Core auth, business, and dashboard schemas
 │   │   └── services/           # Business & dashboard services
-│   └── tests/                  # Pytest integration & unit suites (52 tests)
+│   └── tests/                  # Pytest integration & unit suites (73 tests)
 └── frontend/
     ├── .env.example            # Frontend environment variable template
     ├── package.json
@@ -255,7 +260,8 @@ Open `http://localhost:5173` in your browser.
 All protected routes require `Authorization: Bearer <access_token>` and validate business ownership via `get_authorized_business` (`?business_id=...`).
 
 - **Health & Auth**: `/api/health`, `/api/auth/register`, `/api/auth/login`, `/api/auth/refresh`, `/api/auth/me`
-- **Businesses & Dashboard**: `/api/businesses`, `/api/dashboard/overview`, `/api/dashboard/tasks`
+- **Businesses, Dashboard, Tasks & Reminders**: `/api/businesses`, `/api/dashboard/overview`, `/api/dashboard/tasks*`, `/api/dashboard/reminders*`, `/api/dashboard/briefing*`
+- **CRM & Business Intelligence**: `/api/customers*`, `/api/bi/activities*`, `/api/bi/summary`, `/api/bi/analyze`
 - **AI & Orchestration**: `/api/ai/*`, `/api/agents/*`, `/api/orchestrator/*`
 - **Automations**: `/api/automations/templates`, `/api/automations/run`, `/api/automations/executions`, `/api/automations/approvals/*`
 - **Unified Inbox**: `/api/communications`, `/api/communications/summary`, `/api/communications/priority`, `/api/communications/briefing`, `/api/communications/prioritize`, `/api/communications/{id}/analyze|task|reminder|followup-draft`
@@ -283,14 +289,14 @@ All protected routes require `Authorization: Bearer <access_token>` and validate
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
-**Latest Verified Result**: **52 passed, 0 failed** across `test_agents.py`, `test_automation_engine.py`, `test_calendar_integration.py`, `test_calendar_management.py`, `test_contacts_integration.py`, `test_drive_integration.py`, `test_email_prioritization_and_followup.py`, `test_gmail_integration.py`, `test_gmail_send.py`, `test_google_meet_integration.py`, `test_meeting_intelligence.py`, `test_orchestration.py`, `test_research_integration.py`, and `test_unified_inbox.py`. *(External Google/Tavily/LLM calls in automated tests use deterministic mocks; MySQL 8 persistence and isolation run against the live local database.)*
+**Latest Verified Result**: **73 passed, 0 failed** across `test_agents.py`, `test_automation_engine.py`, `test_bi_management.py`, `test_calendar_integration.py`, `test_calendar_management.py`, `test_contacts_integration.py`, `test_crm_management.py`, `test_dashboard_real_data.py`, `test_drive_integration.py`, `test_email_prioritization_and_followup.py`, `test_executive_briefing.py`, `test_gmail_integration.py`, `test_gmail_send.py`, `test_google_meet_integration.py`, `test_meeting_intelligence.py`, `test_orchestration.py`, `test_research_integration.py`, `test_tasks_and_reminders.py`, and `test_unified_inbox.py`. *(External Google/Tavily/LLM calls in automated tests use deterministic mocks; MySQL 8 persistence and isolation run against the live local database.)*
 
 ### Frontend TypeScript & Production Build
 ```powershell
 cd frontend
 npm run build
 ```
-**Latest Verified Result**: `tsc -b && vite build` **passed** (`exit code 0`, `1594 modules transformed`).
+**Latest Verified Result**: `tsc -b && vite build` **passed** (`exit code 0`, `1601 modules transformed`).
 
 ---
 

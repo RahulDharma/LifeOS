@@ -98,6 +98,8 @@ export default function App() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sending, setSending] = useState(false)
+  const [quickPrompt, setQuickPrompt] = useState('')
+  const quickAskInputRef = useRef<HTMLInputElement | null>(null)
 
   // Daily Executive Briefing & Voice Output state
   const [briefing, setBriefing] = useState<ExecutiveBriefingResponse | null>(null)
@@ -600,7 +602,7 @@ export default function App() {
                     <Sparkles size={13} />
                     <span>{overview.workspace_name}</span>
                   </div>
-                  <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-on-surface sm:text-[32px] sm:leading-[40px]">
+                  <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-on-surface sm:text-[34px] sm:leading-[42px]">
                     {overview.greeting}
                   </h1>
                   <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
@@ -616,12 +618,63 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void handleSendMessage('Prepare my daily briefing.')}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-xs transition-colors hover:bg-primary-container"
                   >
                     <Sparkles size={14} />
                     <span>Run Daily Brief</span>
                   </button>
                 </div>
+              </section>
+
+              {/* Stitch Quick Ask LifeOS Prompt Bar with 3D Motion Orb */}
+              <section aria-label="Quick Ask LifeOS">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const trimmed = quickPrompt.trim()
+                    if (!trimmed || sending) return
+                    setQuickPrompt('')
+                    void handleSendMessage(trimmed)
+                  }}
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 shadow-xs sm:flex-nowrap sm:gap-4"
+                >
+                  <button
+                    type="button"
+                    aria-label="Focus LifeOS AI prompt"
+                    onClick={() => quickAskInputRef.current?.focus()}
+                    className="ai-orb-stage relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <div className="ai-orb-float relative flex h-9 w-9 items-center justify-center">
+                      <div className="ai-orb-ring ai-orb-ring--secondary" aria-hidden="true" />
+                      <div className="ai-orb-ring ai-orb-ring--primary" aria-hidden="true">
+                        <span className="ai-orb-satellite" />
+                      </div>
+                      <div className="ai-orb-sphere flex h-9 w-9 items-center justify-center">
+                        <div className="ai-orb-core" aria-hidden="true" />
+                      </div>
+                    </div>
+                  </button>
+                  <input
+                    ref={quickAskInputRef}
+                    type="text"
+                    value={quickPrompt}
+                    onChange={(e) => setQuickPrompt(e.target.value)}
+                    placeholder="Ask LifeOS to brief your next meeting, triage unread emails, or analyze revenue..."
+                    className="min-w-0 flex-1 border-0 bg-transparent text-sm text-on-surface placeholder-on-surface-variant outline-none focus:ring-0"
+                  />
+                  <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
+                    <span className="hidden rounded-md border border-outline-variant bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface-variant md:inline-flex">
+                      LangGraph Ready
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={sending || !quickPrompt.trim()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-50"
+                    >
+                      <span>{sending ? 'Running…' : 'Ask LifeOS'}</span>
+                    </button>
+                  </div>
+                </form>
               </section>
 
               <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
