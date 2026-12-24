@@ -534,28 +534,28 @@ export default function App() {
             <div className="space-y-6">
               <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-primary-container">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-primary">
                     <Sparkles size={13} />
                     <span>{overview.workspace_name}</span>
                   </div>
-                  <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
+                  <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-on-surface sm:text-[32px] sm:leading-[40px]">
                     {overview.greeting}{' '}
-                    <span className="text-primary-container">Let&apos;s make it count.</span>
+                    <span className="text-primary">Let&apos;s make it count.</span>
                   </h1>
-                  <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-on-surface-variant sm:text-sm">
+                  <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
                     {overview.executive_summary}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-                  <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 font-mono text-[11px] font-medium text-on-surface-variant">
-                    <CalendarDays size={14} className="text-primary-container" />
+                  <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-xs font-medium text-on-surface-variant tabular-nums">
+                    <CalendarDays size={14} className="text-primary" />
                     <span>{overview.date_label}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => void handleSendMessage('Prepare my daily briefing.')}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary-container px-3.5 py-2 text-xs font-bold text-on-primary-container shadow-[0_6px_20px_rgba(242,184,128,0.22)] transition-all hover:bg-primary"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container"
                   >
                     <Sparkles size={14} />
                     <span>Run Daily Brief</span>

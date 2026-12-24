@@ -24,7 +24,7 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
       <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <a href="#top" className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-container text-on-primary-container shadow-[0_0_20px_rgba(242,184,128,0.25)]">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-on-primary shadow-sm">
               <Sparkles size={17} />
             </div>
             <span className="font-display text-base font-bold tracking-tight text-on-surface">
@@ -58,7 +58,7 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
             <button
               type="button"
               onClick={onGetStarted}
-              className="rounded-lg bg-primary-container px-4 py-2 text-xs font-bold text-on-primary-container shadow-[0_6px_20px_rgba(242,184,128,0.22)] transition-all hover:bg-primary"
+              className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container"
             >
               Request Access
             </button>
@@ -135,7 +135,7 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
                 <button
                   type="button"
                   onClick={onGetStarted}
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary-container px-5 py-2.5 text-xs font-bold text-on-primary-container shadow-[0_8px_26px_rgba(242,184,128,0.24)] transition-all hover:bg-primary"
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container"
                 >
                   <Sparkles size={15} />
                   <span>Start Executive Trial</span>
@@ -182,7 +182,7 @@ export function LandingView({ onSignIn, onGetStarted }: LandingViewProps) {
 
             {/* Hero 3D AI Core Showcase (5 cols) */}
             <div className="animate-fade-up lg:col-span-5">
-              <div className="flex flex-col gap-4 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 shadow-[0_24px_80px_rgba(0,0,0,0.5)]">
+              <div className="flex flex-col gap-4 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 shadow-md">
                 <div className="flex items-center justify-between font-mono text-[11px]">
                   <span className="font-semibold text-primary-container">LIFEOS CORE · V4.2</span>
                   <span className="tabular-nums text-on-surface-variant">99.98% UPTIME</span>

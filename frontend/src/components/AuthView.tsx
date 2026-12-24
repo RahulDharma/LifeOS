@@ -74,30 +74,30 @@ export function AuthView({
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-8 sm:px-6 lg:px-10">
-      <div className="animate-fade-up grid w-full max-w-5xl overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-low shadow-[0_32px_100px_rgba(0,0,0,0.65)] lg:grid-cols-[1.1fr_1fr]">
+    <div className="flex min-h-screen items-center justify-center bg-surface px-4 py-8 sm:px-6 lg:px-10">
+      <div className="animate-fade-up grid w-full max-w-5xl overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-lg lg:grid-cols-[1.1fr_1fr]">
         {/* Left: Executive Brand Showcase */}
-        <div className="relative hidden flex-col justify-between border-r border-outline-variant bg-[radial-gradient(circle_at_20%_20%,rgba(242,184,128,0.12),transparent_60%),#110D0B] p-10 lg:flex">
+        <div className="relative hidden flex-col justify-between border-r border-sidebar-hover bg-sidebar p-10 text-on-sidebar lg:flex">
           <div>
             <div className="inline-flex items-center gap-2.5">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary-container text-on-primary-container shadow-[0_0_28px_rgba(242,184,128,0.2)]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-on-primary shadow-sm">
                 <Sparkles size={19} />
               </div>
               <div>
-                <span className="font-display text-xl font-bold tracking-tight text-on-surface">
+                <span className="font-display text-xl font-bold tracking-tight text-on-sidebar">
                   LifeOS
                 </span>
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-outline">
+                <span className="block text-xs font-semibold uppercase tracking-[0.14em] text-sidebar-muted">
                   Executive Intelligence
                 </span>
               </div>
             </div>
 
-            <h2 className="mt-10 font-display text-3xl font-bold leading-[1.15] tracking-tight text-on-surface">
+            <h2 className="mt-10 font-display text-3xl font-semibold leading-[1.15] tracking-tight text-on-sidebar">
               One AI Assistant to{' '}
-              <span className="text-primary-container">Manage Your Business Day.</span>
+              <span className="text-secondary-container">Manage Your Business Day.</span>
             </h2>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-on-surface-variant">
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-sidebar-muted">
               Delegate daily briefings, task prioritization, customer follow-ups, and executive
               research to a unified multi-agent command center.
             </p>
@@ -109,9 +109,9 @@ export function AuthView({
               return (
                 <div
                   key={item.title}
-                  className="flex items-start gap-3.5 rounded-2xl border border-outline-variant bg-surface-container-low/80 p-3.5 transition-colors hover:border-outline"
+                  className="flex items-start gap-3.5 rounded-xl border border-sidebar-active/60 bg-sidebar-hover p-3.5 transition-colors hover:border-sidebar-muted/40"
                 >
-                  <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-container-high text-primary-container">
+                  <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-sidebar-active text-secondary-container">
                     <Icon size={16} />
                   </div>
                   <div>
@@ -271,7 +271,7 @@ export function AuthView({
             <button
               type="submit"
               disabled={submitting}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary-container px-4 py-2.5 text-xs font-bold text-on-primary-container shadow-[0_6px_24px_rgba(242,184,128,0.22)] transition-all hover:bg-primary active:scale-[0.99] disabled:opacity-50"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container active:scale-[0.99] disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 size={15} className="animate-spin" />

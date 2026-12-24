@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { ChatMessage, ConversationSummary, OrchestratorStatus } from '../types/lifeos'
+import { FormattedMessage } from './FormattedMessage'
 
 interface AssistantPanelProps {
   messages: ChatMessage[]
@@ -91,18 +92,18 @@ export function AssistantPanel({
 
   return (
     <section
-      className={`flex flex-col rounded-2xl border border-outline-variant bg-surface-container-low p-5 ${
+      className={`flex flex-col rounded-xl border border-outline-variant bg-surface-container-lowest p-5 ${
         fullHeight ? 'min-h-[640px]' : 'min-h-[520px]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-4">
         <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary-container text-on-primary-container">
+          <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-on-primary">
             <Sparkles size={17} />
           </div>
           <div>
-            <h3 className="font-display text-sm font-bold text-on-surface">Ask LifeOS</h3>
-            <p className="text-[11px] text-outline">
+            <h3 className="font-display text-base font-semibold text-on-surface">Ask LifeOS</h3>
+            <p className="text-xs text-on-surface-variant">
               LangGraph Orchestrator · {activeProvider} ·{' '}
               <span className="font-mono">{activeModel}</span>
             </p>
@@ -113,10 +114,10 @@ export function AssistantPanel({
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               showHistory
-                ? 'border-primary-container/50 bg-surface-container-high text-primary'
-                : 'border-outline-variant bg-surface-container text-on-surface-variant hover:text-on-surface'
+                ? 'border-primary/40 bg-secondary-container text-on-secondary-container'
+                : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
             }`}
           >
             <History size={13} />
@@ -128,7 +129,7 @@ export function AssistantPanel({
               onNewConversation()
               setShowHistory(false)
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-high px-2.5 py-1.5 text-[11px] font-semibold text-primary hover:bg-surface-bright"
+            className="inline-flex items-center gap-1 rounded-lg bg-secondary-container px-2.5 py-1.5 text-xs font-medium text-on-secondary-container hover:bg-surface-container-high"
           >
             <MessageSquarePlus size={13} />
             <span>New</span>
@@ -183,8 +184,16 @@ export function AssistantPanel({
       <div className="flex-1 space-y-4 overflow-y-auto py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-3 py-6 text-center">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl border border-primary-container/40 bg-surface-container-high text-primary shadow-[0_0_32px_rgba(242,184,128,0.14)]">
-              <Sparkles size={24} />
+            <div className="ai-orb-stage relative flex h-14 w-14 items-center justify-center">
+              <div className="ai-orb-float relative flex h-11 w-11 items-center justify-center">
+                <div className="ai-orb-ring ai-orb-ring--secondary" aria-hidden="true" />
+                <div className="ai-orb-ring ai-orb-ring--primary" aria-hidden="true">
+                  <span className="ai-orb-satellite" />
+                </div>
+                <div className="ai-orb-sphere flex h-11 w-11 items-center justify-center">
+                  <div className="ai-orb-core" aria-hidden="true" />
+                </div>
+              </div>
             </div>
             <h4 className="mt-4 font-display text-base font-semibold text-on-surface">
               What can I take off your plate?
@@ -220,43 +229,49 @@ export function AssistantPanel({
                   className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[94%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                    className={`max-w-[94%] rounded-xl px-4 py-3.5 text-[13px] leading-relaxed ${
                       msg.isError
                         ? 'border border-error/35 bg-error-container text-on-error-container'
                         : msg.role === 'user'
-                          ? 'border border-primary-container/35 bg-surface-container-high text-on-surface'
-                          : 'border border-outline-variant bg-surface-container-lowest text-on-surface'
+                          ? 'border border-primary/20 bg-secondary-container/60 text-on-surface'
+                          : 'border border-outline-variant bg-surface-container-lowest text-on-surface shadow-xs'
                     }`}
                   >
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-primary-container">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
                       <div className="flex items-center gap-1.5">
                         {msg.isError ? (
                           <>
-                            <AlertCircle size={12} className="text-error" />
+                            <AlertCircle size={13} className="text-error" />
                             <span className="text-error">Error</span>
                           </>
                         ) : msg.role === 'assistant' ? (
                           <>
-                            <Bot size={12} />
+                            <Bot size={13} />
                             <span>LifeOS Orchestrator</span>
                           </>
                         ) : (
                           <span>You</span>
                         )}
                         <span className="text-outline-variant">·</span>
-                        <span className="font-mono font-normal text-outline">{msg.timestamp}</span>
+                        <span className="font-mono font-normal text-on-surface-variant">
+                          {msg.timestamp}
+                        </span>
                       </div>
 
                       {statusBadge && (
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${statusBadge.style}`}
+                          className={`rounded border px-2 py-0.5 text-xs font-semibold uppercase ${statusBadge.style}`}
                         >
                           {statusBadge.label}
                         </span>
                       )}
                     </div>
 
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    {msg.role === 'assistant' && !msg.isError ? (
+                      <FormattedMessage content={msg.content} />
+                    ) : (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    )}
 
                     {orch && (
                       <div className="mt-3 space-y-2.5 border-t border-outline-variant pt-2.5">

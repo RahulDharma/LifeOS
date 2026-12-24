@@ -7,11 +7,11 @@ import {
   Globe,
   Inbox,
   LayoutDashboard,
+  Leaf,
   LogOut,
   Megaphone,
   Plug,
   Settings2,
-  Sparkles,
   Users,
   X,
   type LucideIcon,
@@ -71,59 +71,68 @@ export function Sidebar({
     .slice(0, 2)
     .toUpperCase()
 
+  const activeBiz = businesses.find((b) => b.id === activeBusinessId) ?? businesses[0]
+  const bizInitials = activeBiz
+    ? activeBiz.name
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'OS'
+
   const navContent = (
-    <div className="flex h-full flex-col justify-between border-r border-outline-variant bg-surface-container-lowest p-4">
+    <div className="flex h-full flex-col justify-between border-r border-sidebar-hover bg-sidebar p-4 text-on-sidebar">
       <div className="flex flex-col gap-4 overflow-y-auto pr-0.5">
         {/* Brand */}
-        <div className="flex items-center justify-between px-1.5">
+        <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-container text-on-primary-container shadow-[0_0_20px_rgba(242,184,128,0.2)]">
-              <Sparkles size={17} />
+            <div className="grid h-7 w-7 shrink-0 place-items-center rounded border border-sidebar-muted/30 bg-sidebar-active text-on-sidebar">
+              <Leaf size={15} strokeWidth={1.6} aria-hidden="true" />
             </div>
-            <div className="min-w-0">
-              <span className="block font-display text-base font-bold leading-none tracking-tight text-on-surface">
-                LifeOS
-              </span>
-              <span className="mt-0.5 block text-[11px] text-on-surface-variant">Executive AI</span>
-            </div>
+            <span className="font-display text-[15px] font-semibold tracking-tight text-on-sidebar">
+              LifeOS
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-on-surface lg:hidden"
-            aria-label="Close navigation"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-sidebar-muted">v2.4</span>
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="rounded-lg p-1.5 text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar lg:hidden"
+              aria-label="Close navigation"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Business Switcher */}
         {businesses.length > 0 && (
-          <div className="rounded-lg border border-outline-variant bg-surface-container-low px-2.5 py-2">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-primary-container" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 rounded-md bg-sidebar-hover px-3 py-2 transition-colors hover:bg-sidebar-active">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-secondary-container font-sans text-xs font-semibold text-on-secondary-container">
+              {bizInitials}
+            </span>
+            <div className="min-w-0 flex-1">
               <select
                 aria-label="Active business"
                 value={activeBusinessId ?? businesses[0].id}
                 onChange={(e) => onSelectBusiness(e.target.value)}
-                className="w-full bg-transparent text-xs font-semibold text-on-surface outline-none"
+                className="w-full cursor-pointer bg-transparent text-xs font-medium text-on-sidebar outline-none"
               >
                 {businesses.map((biz) => (
-                  <option
-                    key={biz.id}
-                    value={biz.id}
-                    className="bg-surface-container-low text-on-surface"
-                  >
+                  <option key={biz.id} value={biz.id} className="bg-sidebar text-on-sidebar">
                     {biz.name}
                   </option>
                 ))}
               </select>
+              <span className="block text-xs text-sidebar-muted">Workspace</span>
             </div>
           </div>
         )}
 
         {/* 12-Item Navigation */}
-        <nav aria-label="Main navigation" className="space-y-0.5">
+        <nav aria-label="Main navigation" className="flex flex-col gap-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeSection === item.id
@@ -136,28 +145,29 @@ export function Sidebar({
                   onCloseMobile()
                 }}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
+                className={`group flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors duration-150 ${
                   isActive
-                    ? 'bg-surface-container text-primary shadow-[inset_0_0_0_1px_rgba(242,184,128,0.22)]'
-                    : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+                    ? 'bg-sidebar-active text-on-sidebar-active'
+                    : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar'
                 }`}
               >
-                <span className="flex items-center gap-2.5 truncate">
+                <span className="flex items-center gap-3 truncate">
                   <Icon
                     size={16}
+                    strokeWidth={1.5}
                     className={
                       isActive
-                        ? 'shrink-0 text-primary-container'
-                        : 'shrink-0 text-outline group-hover:text-primary'
+                        ? 'shrink-0 text-on-sidebar-active'
+                        : 'shrink-0 text-sidebar-muted group-hover:text-on-sidebar'
                     }
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
-                {item.dot && (
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary-container" aria-hidden="true" />
+                {item.dot && !item.badge && (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-secondary-container" aria-hidden="true" />
                 )}
                 {item.badge && (
-                  <span className="ml-2 rounded-full bg-surface-container-high px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-on-surface">
+                  <span className="ml-2 rounded-full bg-sidebar-active px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-on-sidebar">
                     {item.badge}
                   </span>
                 )}
@@ -168,28 +178,28 @@ export function Sidebar({
       </div>
 
       {/* Footer: Tagline + User Profile */}
-      <div className="mt-4 space-y-3 border-t border-outline-variant pt-3">
-        <p className="px-1 text-[11px] leading-relaxed text-outline">
+      <div className="mt-4 space-y-3 border-t border-sidebar-hover pt-3">
+        <p className="px-1 text-xs leading-relaxed text-sidebar-muted">
           One AI Assistant to Manage Your Business Day.
         </p>
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-2.5 py-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-container-high font-display text-[11px] font-bold text-primary">
+        <div className="flex items-center justify-between gap-2 rounded-md bg-sidebar-hover/60 px-2.5 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sidebar-active font-sans text-xs font-semibold text-on-sidebar">
               {initials || 'EX'}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-on-surface">{user.full_name}</p>
-              <p className="truncate text-[10px] text-outline">{user.email}</p>
+              <p className="truncate text-xs font-medium text-on-sidebar">{user.full_name}</p>
+              <p className="truncate text-xs text-sidebar-muted">{user.email}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onLogout}
             title="Sign out"
-            className="rounded-md p-1.5 text-outline transition-colors hover:bg-surface-container-high hover:text-error"
+            className="rounded-md p-1.5 text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-sidebar"
             aria-label="Sign out"
           >
-            <LogOut size={14} />
+            <LogOut size={15} strokeWidth={1.5} />
           </button>
         </div>
       </div>
@@ -198,12 +208,12 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden w-60 shrink-0 lg:block">{navContent}</aside>
+      <aside className="hidden w-64 shrink-0 lg:block">{navContent}</aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-on-surface/50 backdrop-blur-xs"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

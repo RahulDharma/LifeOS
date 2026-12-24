@@ -1,40 +1,68 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #FFD8B6;
-  --color-on-primary: #4A2800;
-  --color-primary-container: #F2B880;
-  --color-on-primary-container: #2D1600;
-  --color-secondary: #FFB4A1;
-  --color-secondary-container: #7F301B;
-  --color-on-secondary-container: #FFDBD2;
-  --color-tertiary: #BEE4FF;
-  --color-tertiary-container: #9AC9E9;
-  --color-warning: #FFB95F;
-  --color-warning-container: #653E00;
-  --color-on-warning-container: #FFDDB8;
-  --color-error: #FFB4AB;
-  --color-error-container: #93000A;
-  --color-on-error-container: #FFDAD6;
-  --color-surface: #161310;
-  --color-surface-container-lowest: #110D0B;
-  --color-surface-container-low: #1F1B18;
-  --color-surface-container: #231F1C;
-  --color-surface-container-high: #2E2926;
-  --color-surface-bright: #3D3835;
-  --color-on-surface: #EAE1DB;
-  --color-on-surface-variant: #D5C3B6;
-  --color-outline: #9D8E82;
-  --color-outline-variant: #3D332B;
+  /* Sidebar rail (Midnight Navy) */
+  --color-sidebar: #0B192C;
+  --color-on-sidebar: #F1F5F9;
+  --color-sidebar-hover: #152842;
+  --color-sidebar-active: #1E3A5F;
+  --color-on-sidebar-active: #FFFFFF;
+  --color-sidebar-muted: #94A3B8;
+
+  /* Brand & Accents (Cobalt Blue) */
+  --color-primary: #1D4ED8;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #1E40AF;
+  --color-on-primary-container: #FFFFFF;
+
+  --color-secondary: #475569;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #E0EAFF;
+  --color-on-secondary-container: #1E3A8A;
+
+  --color-tertiary: #0369A1;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #E0F2FE;
+  --color-on-tertiary-container: #0C4A6E;
+
+  /* Semantic Status */
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #451A03;
+
+  --color-error: #DC2626;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FEE2E2;
+  --color-on-error-container: #7F1D1D;
+
+  /* Surfaces (Cool Porcelain) */
+  --color-surface: #F8FAFF;
+  --color-surface-dim: #E2E8F0;
+  --color-surface-bright: #F8FAFF;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F1F5FD;
+  --color-surface-container: #E8EFFB;
+  --color-surface-container-high: #E0EAFA;
+  --color-surface-container-highest: #D5E4FE;
+  --color-on-surface: #0F172A;
+  --color-on-surface-variant: #475569;
+  --color-outline: #64748B;
+  --color-outline-variant: #D5DFEE;
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
-    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-    background-color: #161310;
-    color: #EAE1DB;
+    color-scheme: light;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #F8FAFF;
+    color: #0F172A;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
@@ -43,15 +71,12 @@
   body {
     margin: 0;
     min-width: 320px;
-    background:
-      radial-gradient(ellipse 70% 45% at 75% -5%, rgba(242, 184, 128, 0.08) 0%, transparent 65%),
-      radial-gradient(ellipse 45% 35% at 15% 15%, rgba(127, 48, 27, 0.1) 0%, transparent 60%),
-      #161310;
-    color: #EAE1DB;
+    background-color: #F8FAFF;
+    color: #0F172A;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: 'Space Grotesk', 'DM Sans', sans-serif;
+  h1, h2, h3, h4, .font-display, .font-headline {
+    font-family: 'Manrope', 'Inter', sans-serif;
   }
 
   .font-mono {
@@ -62,7 +87,7 @@
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -71,11 +96,103 @@
 }
 
 .animate-fade-up {
-  animation: fadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeUp 0.24s cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* 3D AI Motion Orb */
+.ai-orb-stage {
+  perspective: 700px;
+  transform-style: preserve-3d;
+}
+.ai-orb-float {
+  transform-style: preserve-3d;
+  animation: aiOrbFloat 5.5s ease-in-out infinite;
+}
+.ai-orb-sphere {
+  position: relative;
+  border-radius: 9999px;
+  transform-style: preserve-3d;
+  background: radial-gradient(
+    circle at 30% 28%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(191, 219, 254, 0.85) 18%,
+    rgba(37, 99, 235, 0.94) 52%,
+    rgba(29, 78, 216, 0.98) 76%,
+    rgba(11, 25, 44, 1) 100%
+  );
+  box-shadow:
+    0 10px 24px -6px rgba(29, 78, 216, 0.42),
+    inset -6px -8px 14px rgba(11, 25, 44, 0.6),
+    inset 4px 4px 10px rgba(248, 250, 255, 0.55);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+}
+.ai-orb-stage:hover .ai-orb-sphere {
+  transform: scale(1.06) rotateY(12deg) rotateX(-8deg);
+  box-shadow:
+    0 14px 28px -6px rgba(29, 78, 216, 0.52),
+    inset -6px -8px 14px rgba(11, 25, 44, 0.6),
+    inset 5px 5px 12px rgba(248, 250, 255, 0.7);
+}
+.ai-orb-core {
+  position: absolute;
+  inset: 14%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 38% 35%,
+    rgba(224, 242, 254, 0.85) 0%,
+    rgba(59, 130, 246, 0.38) 55%,
+    transparent 78%
+  );
+  animation: aiOrbPulse 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.ai-orb-ring {
+  position: absolute;
+  inset: -7px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(29, 78, 216, 0.45);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.ai-orb-ring--primary {
+  animation: aiOrbSpinPrimary 7s linear infinite;
+}
+.ai-orb-ring--secondary {
+  inset: -11px;
+  border-color: rgba(3, 105, 161, 0.28);
+  border-style: dashed;
+  animation: aiOrbSpinSecondary 11s linear infinite;
+}
+.ai-orb-satellite {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 9999px;
+  background: #E0F2FE;
+  box-shadow: 0 0 8px rgba(29, 78, 216, 0.8);
+}
+@keyframes aiOrbFloat {
+  0%, 100% { transform: translate3d(0, 0px, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+@keyframes aiOrbPulse {
+  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.72; }
+  50% { transform: scale(1.08) rotate(180deg); opacity: 0.98; }
+}
+@keyframes aiOrbSpinPrimary {
+  0% { transform: rotateX(68deg) rotateY(-24deg) rotateZ(0deg); }
+  100% { transform: rotateX(68deg) rotateY(-24deg) rotateZ(360deg); }
+}
+@keyframes aiOrbSpinSecondary {
+  0% { transform: rotateX(-64deg) rotateY(28deg) rotateZ(360deg); }
+  100% { transform: rotateX(-64deg) rotateY(28deg) rotateZ(0deg); }
 }
 
 ::-webkit-scrollbar {
@@ -88,16 +205,20 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #3D332B;
+  background: #CBD5E1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #50453A;
+  background: #94A3B8;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up {
+  .animate-fade-up,
+  .ai-orb-float,
+  .ai-orb-core,
+  .ai-orb-ring--primary,
+  .ai-orb-ring--secondary {
     animation: none;
   }
 }

@@ -453,14 +453,14 @@ export function GmailSection({
                       type="button"
                       disabled={disconnecting}
                       onClick={() => void handleDisconnect()}
-                      className="rounded bg-error px-2 py-0.5 text-[11px] font-bold text-[#2d0003]"
+                      className="rounded bg-error px-2 py-0.5 text-xs font-semibold text-on-error"
                     >
                       {disconnecting ? 'Revoking…' : 'Confirm'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDisconnect(false)}
-                      className="px-1.5 text-[11px] text-on-error-container/80 hover:text-white"
+                      className="px-1.5 text-xs text-on-error-container hover:underline"
                     >
                       Cancel
                     </button>
